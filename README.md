@@ -142,9 +142,9 @@ and red below 25%.
 
 | Meter      | Drops over time                         | Restored by                    |
 |------------|-----------------------------------------|--------------------------------|
-| **Food**   | Empty after ~40 min                     | Feed                           |
+| **Food**   | Empty after ~80 min                     | Feed                           |
 | **Fun**    | Empty after ~50 min                     | Play, petting                  |
-| **Energy** | Empty after ~60 min awake               | Sleeping (~10 min to full)     |
+| **Energy** | Empty after ~2 hours awake              | Sleeping (~10 min to full)     |
 | **Clean**  | Empty after ~80 min, faster with poop   | Clean                          |
 | **Health** | Only when something is wrong            | Recovers on its own when well  |
 
@@ -171,6 +171,38 @@ showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
 or messy surroundings), or a sweat drop (sad or tired).
 
 ### 4. Day and night
+The sky follows the clock, cycling once an hour: the first 15 minutes of every
+hour are **morning**, then **midday**, **dusk**, and finally **night**, with a
+moon and stars. The light fades gently into each new period.
+
+Pets get sleepy at night: they tire twice as fast, and once Energy is below
+70 they'll go to bed as soon as you turn the lights off (by day they wait
+until it's below 20). A sleepy pet shows a sweat-drop bubble until you do.
+
+### Seasons and weather
+The seasons follow the clock too, each lasting four hours: **spring**,
+**summer**, **autumn** and **winter**, so a full year passes every 16 hours.
+The weather can change whenever the time of day does, with odds that suit
+the season:
+
+| Season | Weather                                   | Outdoors you'll see             |
+|--------|-------------------------------------------|---------------------------------|
+| Spring | Mostly clear, often rainy                 | Drifting blossom petals         |
+| Summer | Mostly clear, the most thunderstorms      | Warm sunshine                   |
+| Autumn | Often cloudy or rainy                     | Falling leaves                  |
+| Winter | Snow, or cold and grey                    | Snow on the ground              |
+
+Weather affects your pet wherever it lives:
+
+- **Rain** and **storms** make pets muddy, so they get dirty faster.
+- **Storms** frighten pets, so they get unhappy faster while awake.
+- **Snow** is tiring, and kobolds shiver and tire faster still.
+- **Winter** makes pets hungrier as they eat to keep warm.
+- **Slimes love the rain**: instead of getting bored, they get happier.
+
+Rain, snow, leaves and lightning only show in outdoor backgrounds; the cave,
+mine, crypt, inferno and vault are sheltered.
+
 When Energy falls below 20, turn the lights off and your pet will curl up and
 sleep. If it hits zero it will pass out wherever it is. A sleeping pet wakes up
 when it's fully rested, or early if you turn the lights back on after it has

@@ -4,13 +4,15 @@ mod pet;
 mod save;
 mod scenery;
 mod screens;
+mod weather;
 
 use journal::Journal;
 use art::{hex, text, text_centered, Art, DrawOpts, PetSprite, View, VW};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
-use pet::{DeathCause, Event, Pet, Phase, Reaction, Stage};
+use pet::{DeathCause, Event, Pet, Phase, Reaction, Stage, TimeOfDay};
 use std::f32::consts::PI;
+use weather::{Season, Weather};
 
 // Layout, in virtual pixels.
 const PLAY_Y: f32 = 50.0;
@@ -81,6 +83,8 @@ struct Ui {
     book_glow: f32,
     /// Seconds left to highlight the backgrounds icon after an unlock.
     scene_glow: f32,
+    /// Season and weather last frame, to announce changes.
+    clock: Option<(Season, Weather)>,
 }
 
 impl Ui {
@@ -141,6 +145,16 @@ impl Ui {
     }
 }
 
+/// Overlay colour for each time of day.
+fn sky_tint(tod: TimeOfDay) -> Color {
+    match tod {
+        TimeOfDay::Morning => Color::new(1.0, 0.72, 0.45, 0.14),
+        TimeOfDay::Midday => Color::new(1.0, 1.0, 0.9, 0.0),
+        TimeOfDay::Dusk => Color::new(0.6, 0.22, 0.38, 0.3),
+        TimeOfDay::Night => Color::new(0.02, 0.03, 0.12, 0.45),
+    }
+}
+
 fn window_conf() -> Conf {
     Conf {
         window_title: "RustPet".to_owned(),
@@ -182,6 +196,7 @@ async fn main() {
         scroll: 0,
         book_glow: 0.0,
         scene_glow: 0.0,
+        clock: None,
     };
 
     let mut pet = match save::load() {
@@ -322,6 +337,16 @@ async fn main() {
         }
 
         // ------------------------------------------------------------ simulate
+        pet.set_clock(pet::now_secs());
+        let clock = (pet.season, pet.weather);
+        if let Some((season, weather)) = ui.clock.filter(|&c| c != clock) {
+            if season != pet.season {
+                ui.say(pet.season.announce());
+            } else if weather != pet.weather {
+                ui.say(pet.weather.announce());
+            }
+        }
+        ui.clock = Some(clock);
         pet.tick(dt, &mut events);
         for e in events.drain(..) {
             match e {
@@ -471,6 +496,11 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         ui.spawn("spore", x, GROUND_Y - 44.0, gen_range(-4.0, 4.0), gen_range(-10.0, -4.0), 2.0);
     }
 
+    // Slimes love the rain.
+    if alive && !pet.asleep && pet.species == pet::Species::Slime && pet.weather.wet() && every(3.0) {
+        ui.spawn("heart", ui.pet_x, GROUND_Y - 30.0, 0.0, -10.0, 1.2);
+    }
+
     for p in ui.particles.iter_mut() {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -549,7 +579,9 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
     }
 
     // ------------------------------------------------------------ play area
-    scenery::draw(&v.sub(0.0, PLAY_Y, 1.0), scene, t);
+    let play = v.sub(0.0, PLAY_Y, 1.0);
+    scenery::draw(&play, scene, t);
+    weather::draw_ground(&play, scene, pet.season);
 
     // Poops, lined up from the right.
     for i in 0..pet.poops {
@@ -622,7 +654,18 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
                 shiny: pet.shiny,
                 cane: stage == Stage::Elder,
             };
-            let (px, py) = (cx - size / 2.0, GROUND_Y - size + dy);
+            // Kobolds shiver in the snow.
+            let shiver = if pet.species == pet::Species::Kobold
+                && pet.weather == Weather::Snow
+                && !pet.asleep
+                && anim.is_none()
+                && (t * 0.5).fract() < 0.4
+            {
+                ((t * 40.0).sin()).round()
+            } else {
+                0.0
+            };
+            let (px, py) = (cx - size / 2.0 + shiver, GROUND_Y - size + dy);
             art.draw_pet(v, &sprite, px, py, scale, opts);
 
             // Neglected forms attract flies.
@@ -653,7 +696,10 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
                     Some("meat")
                 } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
                     Some("poop")
-                } else if pet.happy < 25.0 || pet.energy < 20.0 {
+                } else if pet.happy < 25.0
+                    || pet.energy < 20.0
+                    || (pet.night && pet.lights_on && pet.energy < pet::NIGHT_SLEEPY)
+                {
                     Some("sweat")
                 } else {
                     None
@@ -681,9 +727,29 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         }
     }
 
-    // Night: darken, then add a moon and stars on top.
-    if !pet.lights_on {
-        v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(0.02, 0.03, 0.12, 0.62));
+    weather::draw_sky(&play, scene, pet.season, pet.weather, t);
+
+    // Time of day: tint the scene, fading into each new period over a minute.
+    let now = pet::now_secs();
+    let tod = TimeOfDay::at(now);
+    let prev = TimeOfDay::at(now + 3600 - pet::PERIOD_SECS);
+    let fade = ((now % pet::PERIOD_SECS) as f32 / 60.0).min(1.0);
+    let (a, b) = (sky_tint(prev), sky_tint(tod));
+    let tint = Color::new(
+        a.r + (b.r - a.r) * fade,
+        a.g + (b.g - a.g) * fade,
+        a.b + (b.b - a.b) * fade,
+        a.a + (b.a - a.a) * fade,
+    );
+    if tint.a > 0.0 {
+        v.rect(0.0, PLAY_Y, VW, PLAY_H, tint);
+    }
+
+    // Night or lights off: darken, then add a moon and stars on top.
+    if !pet.lights_on || tod == TimeOfDay::Night {
+        if !pet.lights_on {
+            v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(0.02, 0.03, 0.12, 0.62));
+        }
         v.rect(132.0, PLAY_Y + 8.0, 8.0, 8.0, hex("f2eecf"));
         v.rect(135.0, PLAY_Y + 7.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
         for i in 0..14 {
@@ -730,6 +796,8 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
             info.blurb.to_string(),
             pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
             format!("{}{} {}", shiny, pet.species.rarity(), info.name),
+            format!("{} {}", pet.season.name(), TimeOfDay::now().name()),
+            pet.weather.name().to_string(),
         ];
         facts[(t / 4.0) as usize % facts.len()].to_uppercase()
     } else {

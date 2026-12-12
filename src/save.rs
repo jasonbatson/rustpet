@@ -162,7 +162,8 @@ pub fn load() -> Result<(Pet, u64), LoadError> {
 
     let away = now_secs().saturating_sub(pet.saved_at).min(MAX_OFFLINE);
     let mut sink = Vec::new();
-    for _ in 0..away {
+    for i in 0..away {
+        pet.set_clock(pet.saved_at + i);
         pet.tick(1.0, &mut sink);
         sink.clear();
     }

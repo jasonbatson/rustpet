@@ -3,6 +3,7 @@
 
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
+use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Seconds an egg takes to hatch on its own (clicking it speeds this up).
@@ -427,6 +428,15 @@ pub struct Pet {
     pub poop_in: Option<f32>,
     pub asleep: bool,
     pub lights_on: bool,
+    /// Whether it's currently night-time. Set from the clock before each
+    /// tick rather than saved.
+    #[serde(skip)]
+    pub night: bool,
+    /// The season and weather, also set from the clock.
+    #[serde(skip)]
+    pub season: Season,
+    #[serde(skip)]
+    pub weather: Weather,
     /// Why the pet died, once it has.
     pub death: Option<DeathCause>,
     /// Unix time of the last save.
@@ -445,6 +455,48 @@ pub fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// The four quarters of every real-world hour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeOfDay {
+    Morning,
+    Midday,
+    Dusk,
+    Night,
+}
+
+/// At night, a pet below this much Energy falls asleep once the lights go off.
+pub const NIGHT_SLEEPY: f32 = 70.0;
+
+/// Length of one time-of-day period, in seconds.
+pub const PERIOD_SECS: u64 = 15 * 60;
+
+impl TimeOfDay {
+    /// Which quarter of the hour a Unix timestamp falls in: minutes 0-14 are
+    /// morning, 15-29 midday, 30-44 dusk and 45-59 night. The minute within an
+    /// hour is the same in almost every time zone, so UTC is fine here.
+    pub fn at(secs: u64) -> TimeOfDay {
+        match (secs % 3600) / PERIOD_SECS {
+            0 => TimeOfDay::Morning,
+            1 => TimeOfDay::Midday,
+            2 => TimeOfDay::Dusk,
+            _ => TimeOfDay::Night,
+        }
+    }
+
+    pub fn now() -> TimeOfDay {
+        TimeOfDay::at(now_secs())
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TimeOfDay::Morning => "Morning",
+            TimeOfDay::Midday => "Midday",
+            TimeOfDay::Dusk => "Dusk",
+            TimeOfDay::Night => "Night",
+        }
+    }
 }
 
 fn bump(v: &mut f32, by: f32) {
@@ -479,6 +531,9 @@ impl Pet {
             poop_in: None,
             asleep: false,
             lights_on: true,
+            night: false,
+            season: Season::Spring,
+            weather: Weather::Clear,
             death: None,
             saved_at: now_secs(),
         }
@@ -541,6 +596,13 @@ impl Pet {
         if !self.info().eats {
             self.hunger = 100.0;
         }
+    }
+
+    /// Update the time of day, season and weather for a Unix time.
+    pub fn set_clock(&mut self, secs: u64) {
+        self.night = TimeOfDay::at(secs) == TimeOfDay::Night;
+        self.season = Season::at(secs);
+        self.weather = Weather::at(secs);
     }
 
     fn has(&self, t: Trait) -> bool {
@@ -607,14 +669,38 @@ impl Pet {
             boredom_mul *= 0.8;
         }
 
+        // Season and weather.
+        if self.season == Season::Winter {
+            hunger_mul *= 1.2; // eating to keep warm
+        }
+        let slime = self.species == Species::Slime;
+        let mut rain_joy = 0.0;
+        if self.weather.wet() {
+            if slime {
+                // Slimes love the rain.
+                boredom_mul = 0.0;
+                rain_joy = 100.0 / 1800.0;
+            } else {
+                dirt_mul *= 1.3; // muddy
+            }
+        }
+        if self.weather == Weather::Storm && !slime && !self.asleep {
+            boredom_mul *= 1.5; // scared of thunder
+        }
+        if self.weather == Weather::Snow {
+            // Cold weather is tiring; kobolds shiver the most.
+            tire_mul *= if self.species == Species::Kobold { 1.6 } else { 1.3 };
+        }
+
         // Rates are "points per second"; 100 / N empties a full bar in N seconds.
         let sleepy = if self.asleep { 0.4 } else { 1.0 };
         if sp.eats {
-            self.hunger -= dt * 100.0 / 2400.0 * hunger_mul * sleepy;
+            self.hunger -= dt * 100.0 / 4800.0 * hunger_mul * sleepy;
         } else {
             self.hunger = 100.0;
         }
         self.happy -= dt * 100.0 / 3000.0 * boredom_mul * if self.asleep { 0.3 } else { 1.0 };
+        self.happy += dt * rain_joy;
         if self.asleep {
             self.energy += dt * 100.0 / 600.0;
             if self.lights_on {
@@ -622,7 +708,9 @@ impl Pet {
                 self.happy -= dt * 100.0 / 600.0;
             }
         } else {
-            self.energy -= dt * 100.0 / 3600.0 * tire_mul;
+            // Pets tire twice as fast at night.
+            let bedtime = if self.night { 2.0 } else { 1.0 };
+            self.energy -= dt * 100.0 / 7200.0 * tire_mul * bedtime;
         }
         let mess = (self.poops + self.messes) as f32;
         self.hygiene -= dt * 100.0 / 4800.0 * dirt_mul + dt * mess * 100.0 / 1500.0;
@@ -668,8 +756,10 @@ impl Pet {
             self.health += dt * 100.0 / 1200.0 * sp.regen;
         }
 
-        // Sleep cycle.
-        if !self.asleep && (self.energy <= 0.0 || (self.energy < 20.0 && !self.lights_on)) {
+        // Sleep cycle. At night a pet is ready for bed well before it's
+        // exhausted.
+        let sleepy_below = if self.night { NIGHT_SLEEPY } else { 20.0 };
+        if !self.asleep && (self.energy <= 0.0 || (self.energy < sleepy_below && !self.lights_on)) {
             self.asleep = true;
             events.push(Event::FellAsleep);
         } else if self.asleep && (self.energy >= 100.0 || (self.lights_on && self.energy > 60.0)) {
@@ -912,6 +1002,76 @@ mod tests {
         p.tick(60.0, &mut ev);
         assert!((p.growth - 120.0).abs() < 1e-6);
         assert!((p.age - 60.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn time_of_day_follows_quarters_of_the_hour() {
+        let hour = 1_700_000_000 / 3600 * 3600;
+        assert_eq!(TimeOfDay::at(hour), TimeOfDay::Morning);
+        assert_eq!(TimeOfDay::at(hour + 14 * 60 + 59), TimeOfDay::Morning);
+        assert_eq!(TimeOfDay::at(hour + 15 * 60), TimeOfDay::Midday);
+        assert_eq!(TimeOfDay::at(hour + 30 * 60), TimeOfDay::Dusk);
+        assert_eq!(TimeOfDay::at(hour + 45 * 60), TimeOfDay::Night);
+        assert_eq!(TimeOfDay::at(hour + 3599), TimeOfDay::Night);
+        assert_eq!(TimeOfDay::at(hour + 3600), TimeOfDay::Morning);
+    }
+
+    #[test]
+    fn pets_get_sleepy_at_night() {
+        let mut ev = Vec::new();
+        let mut day = as_species(Species::Orc);
+        day.energy = 50.0;
+        day.lights_on = false;
+        day.tick(1.0, &mut ev);
+        assert!(!day.asleep, "not tired enough to sleep in the daytime");
+
+        let mut night = as_species(Species::Orc);
+        night.energy = 50.0;
+        night.lights_on = false;
+        night.night = true;
+        night.tick(1.0, &mut ev);
+        assert!(night.asleep, "ready for bed at night");
+
+        // Awake pets tire faster at night.
+        let (mut a, mut b) = (as_species(Species::Orc), as_species(Species::Orc));
+        a.energy = 100.0;
+        b.energy = 100.0;
+        b.night = true;
+        for _ in 0..600 {
+            a.tick(1.0, &mut ev);
+            b.tick(1.0, &mut ev);
+        }
+        assert!(100.0 - b.energy > 1.9 * (100.0 - a.energy));
+    }
+
+    #[test]
+    fn slimes_love_rain() {
+        let mut ev = Vec::new();
+        let mut p = as_species(Species::Slime);
+        p.happy = 50.0;
+        p.energy = 100.0;
+        p.weather = Weather::Rain;
+        p.tick(60.0, &mut ev);
+        assert!(p.happy > 50.0);
+
+        let mut o = as_species(Species::Orc);
+        o.happy = 50.0;
+        o.energy = 100.0;
+        o.weather = Weather::Rain;
+        o.tick(60.0, &mut ev);
+        assert!(o.happy < 50.0);
+    }
+
+    #[test]
+    fn kobolds_tire_in_snow() {
+        let mut ev = Vec::new();
+        let (mut a, mut b) = (as_species(Species::Kobold), as_species(Species::Kobold));
+        a.energy = 100.0;
+        b.energy = 100.0;
+        b.weather = Weather::Snow;
+        a.tick(60.0, &mut ev);
+        b.tick(60.0, &mut ev);
+        assert!(100.0 - b.energy > 1.5 * (100.0 - a.energy));
     }
 
     #[test]

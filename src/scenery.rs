@@ -55,6 +55,14 @@ pub fn short_name(scene: Scene) -> &'static str {
     }
 }
 
+/// Whether the scene is under open sky, so weather and seasons show.
+pub fn outdoors(scene: Scene) -> bool {
+    !matches!(
+        scene,
+        Some(Species::Goblin | Species::Kobold | Species::Skeleton | Species::Imp | Species::Mimic)
+    )
+}
+
 /// Draw `scene` into `v`, a view whose origin is the play area's top-left.
 pub fn draw(v: &View, scene: Scene, t: f32) {
     let p = Painter { v };
