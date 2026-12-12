@@ -7,6 +7,7 @@
 
 use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Speed, Trait};
 use crate::save::{back_up, data_file, write_json};
+use crate::audio::Volume;
 use crate::scenery::Scene;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -52,6 +53,8 @@ pub struct Journal {
     pub background: Scene,
     /// Game speed setting.
     pub speed: Speed,
+    /// Sound setting.
+    pub volume: Volume,
 }
 
 impl Journal {

@@ -223,7 +223,7 @@ A GitHub Actions workflow running `make test` and `cargo clippy` on each push.
 If you want the most improvement for the least effort, start here:
 
 1. ~~**Versioned saves** (S): makes every later change safe.~~ ✅ Done
-2. **Sound effects** (M): the biggest boost to the "real Tamagotchi" feel.
+2. ~~**Sound effects** (M): the biggest boost to the "real Tamagotchi" feel.~~ ✅ Done
 3. ~~**Evolution branches** (M): makes good care matter, and gives a reason to
    replay.~~ ✅ Done
 4. **Desktop notifications** (S): you won't miss a hungry pet.

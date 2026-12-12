@@ -8,6 +8,9 @@ monster hatches, and keep it fed, happy, clean and healthy.
 
     make run        # or: cargo run --release
 
+On Linux, sound needs ALSA (`alsa-lib` on Arch, `libasound2-dev` on Debian and
+Ubuntu).
+
 | Command        | What it does                                                         |
 |----------------|----------------------------------------------------------------------|
 | `make build`   | Build the release binary                                             |
@@ -163,6 +166,7 @@ down.
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
+| V         |        | Cycle sound: sound and music on, music off, or everything off          |
 | Esc       |        | Close the open journal screen; otherwise save and quit                 |
 
 When your pet needs something, a **thought bubble** pops up over its head,
@@ -260,6 +264,20 @@ If Health reaches zero, your monster passes on and leaves a gravestone. Even
 with perfect care, every pet dies of **old age** at some point between 5 and 7
 days old. Press any button and a new egg appears, maybe holding a different
 monster.
+
+## Sound and music
+
+Every sound is a little chiptune made in code when the game starts, so there
+are no audio files. There are sounds for warming the egg, hatching, eating,
+playing, cleaning, meds, petting, poop, an imp's crashes, getting sick, falling
+asleep and waking up, growing up, evolving, dying, and thunder in a storm. Like
+a real Tamagotchi, the pet **beeps when it needs something** new.
+
+A cheerful tune plays while your pet is awake and fades into a lullaby while
+it sleeps. Click the **music note** in the top-left of the play area to turn
+the music off or on (it's crossed out while the music is off). Press **V** to
+cycle through sound and music on, music off, and everything off. The setting
+is kept in the journal.
 
 ## Bestiary and Graveyard
 

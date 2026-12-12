@@ -1,4 +1,5 @@
 mod art;
+mod audio;
 mod journal;
 mod pet;
 mod save;
@@ -6,6 +7,7 @@ mod scenery;
 mod screens;
 mod weather;
 
+use audio::{Audio, Sfx, Tune};
 use journal::Journal;
 use art::{hex, text, text_centered, Art, DrawOpts, PetSprite, View, VW};
 use macroquad::prelude::*;
@@ -34,6 +36,8 @@ const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
 const BOOK_RECT: Rect = Rect { x: 2.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const GRAVES_RECT: Rect = Rect { x: 15.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const SCENES_RECT: Rect = Rect { x: 28.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+/// Music on/off button, beside the journal shortcuts.
+const MUSIC_RECT: Rect = Rect { x: 41.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {
@@ -59,6 +63,13 @@ struct Particle {
 /// Purely visual state; nothing here is saved.
 struct Ui {
     art: Art,
+    audio: Audio,
+    /// The need shown in the thought bubble last frame, and when to beep
+    /// about a new one.
+    need: Option<&'static str>,
+    alert_in: Option<f32>,
+    /// Whether lightning was flashing last frame, to time the thunder.
+    lightning: bool,
     msg: String,
     msg_t: f32,
     anim: Option<(Reaction, f32)>,
@@ -117,6 +128,13 @@ impl Ui {
 
     fn react(&mut self, (msg, r): (String, Reaction)) {
         self.say(msg);
+        match r {
+            Reaction::Ate => self.audio.play(Sfx::Eat),
+            Reaction::Played => self.audio.play(Sfx::Play),
+            Reaction::Cleaned => self.audio.play(Sfx::Clean),
+            Reaction::Cured => self.audio.play(Sfx::Cure),
+            Reaction::Refused | Reaction::Nothing => self.audio.play(Sfx::Refuse),
+        }
         self.reveal();
         let (x, y) = (self.pet_x, GROUND_Y - 40.0);
         match r {
@@ -179,8 +197,13 @@ async fn main() {
     );
     prevent_quit();
 
+    let mut journal = Journal::load();
     let mut ui = Ui {
         art: Art::load(),
+        audio: Audio::load(journal.volume).await,
+        need: None,
+        alert_in: None,
+        lightning: false,
         msg: String::new(),
         msg_t: 0.0,
         anim: None,
@@ -205,7 +228,6 @@ async fn main() {
         clock_ahead: 0.0,
     };
 
-    let mut journal = Journal::load();
     let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed) {
         Ok((p, away)) => {
             if p.phase == Phase::Dead {
@@ -253,6 +275,15 @@ async fn main() {
         // Journal screens.
         let footer = Rect::new(0.0, art::VH - 11.0, VW, 11.0);
         let open = |want: Screen, now: Screen| if now == want { Screen::Game } else { want };
+        let screen_before = ui.screen;
+        if clicked && ui.screen == Screen::Game && MUSIC_RECT.contains(mouse.into()) {
+            clicked = false;
+            journal.volume = journal.volume.toggle_music();
+            journal.save();
+            ui.audio.set_volume(journal.volume);
+            ui.say(if journal.volume.music() { "Music on" } else { "Music off" });
+            ui.audio.play(Sfx::Click);
+        }
         if is_key_pressed(KeyCode::B) || (clicked && ui.screen == Screen::Game && BOOK_RECT.contains(mouse.into())) {
             ui.screen = open(Screen::Bestiary, ui.screen);
             ui.book_glow = 0.0;
@@ -311,6 +342,7 @@ async fn main() {
                 ui.anim = None;
                 ui.particles.clear();
                 ui.say("A new egg! Click it to warm it.");
+                ui.audio.play(Sfx::Tap);
                 pet.save();
             }
         } else if let Some(i) = pressed {
@@ -327,25 +359,40 @@ async fn main() {
                 Phase::Egg => {
                     pet.tap_egg();
                     ui.egg_shake = 0.4;
+                    ui.audio.play(Sfx::Tap);
                 }
                 Phase::Alive if ui.disguised && !pet.asleep => {
                     ui.say("Surprise! It was a mimic!");
                     ui.reveal();
+                    ui.audio.play(Sfx::Pat);
                 }
                 Phase::Alive if !pet.asleep && ui.pat_cooldown <= 0.0 => {
                     pet.happy = (pet.happy + 2.0).min(100.0);
                     ui.pat_cooldown = 1.5;
+                    ui.audio.play(Sfx::Pat);
                     ui.spawn("heart", ui.pet_x, GROUND_Y - 44.0, 0.0, -12.0, 1.2);
                 }
                 _ => {}
             }
         }
 
-        // Game speed.
+        if ui.screen != screen_before {
+            ui.audio.play(Sfx::Click);
+        }
+
+        // Game speed and sound.
         if is_key_pressed(KeyCode::T) {
             journal.speed = journal.speed.next();
             journal.save();
             ui.say(format!("Speed: {}", journal.speed.name()));
+            ui.audio.play(Sfx::Click);
+        }
+        if is_key_pressed(KeyCode::V) {
+            journal.volume = journal.volume.next();
+            journal.save();
+            ui.audio.set_volume(journal.volume);
+            ui.say(journal.volume.describe());
+            ui.audio.play(Sfx::Click);
         }
         let speed = journal.speed;
         if speed == Speed::Debug {
@@ -372,6 +419,17 @@ async fn main() {
             pet.tick(dt, &mut events);
         }
         for e in events.drain(..) {
+            ui.audio.play(match e {
+                Event::Hatched => Sfx::Hatch,
+                Event::BecameTeen | Event::BecameElder => Sfx::Grow,
+                Event::Evolved => Sfx::Evolve,
+                Event::Pooped => Sfx::Poop,
+                Event::Prank => Sfx::Crash,
+                Event::GotSick => Sfx::Sick,
+                Event::FellAsleep => Sfx::Sleep,
+                Event::WokeUp => Sfx::Wake,
+                Event::Died => Sfx::Die,
+            });
             match e {
                 Event::Hatched => {
                     ui.flash = 1.0;
@@ -440,6 +498,34 @@ async fn main() {
 
 fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     let t = get_time() as f32;
+
+    // Sound: the alert beep for a new need (after a moment, so it doesn't
+    // clash with whatever caused it), thunder, and the music.
+    let now_need = need(pet);
+    if now_need.is_some() && now_need != ui.need {
+        ui.alert_in = Some(1.0);
+    }
+    ui.need = now_need;
+    if let Some(left) = ui.alert_in.as_mut() {
+        *left -= dt;
+        if *left <= 0.0 {
+            ui.alert_in = None;
+            if ui.need.is_some() {
+                ui.audio.play(Sfx::Alert);
+            }
+        }
+    }
+    let flash = pet.weather == Weather::Storm && weather::lightning(t);
+    if flash && !ui.lightning {
+        ui.audio.play(Sfx::Thunder);
+    }
+    ui.lightning = flash;
+    let tune = match pet.phase {
+        Phase::Dead => Tune::Silence,
+        Phase::Alive if pet.asleep => Tune::Night,
+        _ => Tune::Day,
+    };
+    ui.audio.update(tune, dt);
     ui.msg_t -= dt;
     ui.book_glow = (ui.book_glow - dt).max(0.0);
     ui.scene_glow = (ui.scene_glow - dt).max(0.0);
@@ -530,6 +616,23 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         p.life -= dt;
     }
     ui.particles.retain(|p| p.life > 0.0 && p.y > PLAY_Y);
+}
+
+/// The most urgent thing the pet needs, as a thought-bubble icon.
+fn need(pet: &Pet) -> Option<&'static str> {
+    if pet.phase != Phase::Alive || pet.asleep {
+        None
+    } else if pet.sick {
+        Some("skull")
+    } else if pet.hunger < 25.0 {
+        Some("meat")
+    } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
+        Some("poop")
+    } else if pet.happy < 25.0 {
+        Some("sweat")
+    } else {
+        None
+    }
 }
 
 /// Compact age: minutes, then hours, then days.
@@ -712,18 +815,8 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
             }
 
             // Thought bubble showing the most urgent need.
-            if ui.anim.is_none() && !pet.asleep && !hidden {
-                let need = if pet.sick {
-                    Some("skull")
-                } else if pet.hunger < 25.0 {
-                    Some("meat")
-                } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
-                    Some("poop")
-                } else if pet.happy < 25.0 {
-                    Some("sweat")
-                } else {
-                    None
-                };
+            if ui.anim.is_none() && !hidden {
+                let need = need(pet);
                 if let Some(icon) = need {
                     if (t * 1.5).fract() < 0.7 {
                         let bx = cx + size / 2.0 - 4.0;
@@ -788,6 +881,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         (BOOK_RECT, "ico_book", ui.book_glow > 0.0),
         (GRAVES_RECT, "ico_grave", false),
         (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
+        (MUSIC_RECT, "ico_music", false),
     ];
     for (r, icon, glow) in icons {
         let hover = r.contains(mouse.into());
@@ -796,6 +890,13 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
         art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
+    }
+    if !ui.audio.music_on() {
+        // Strike through the note.
+        let r = MUSIC_RECT;
+        for i in 0..7 {
+            v.rect(r.x + 2.0 + i as f32, r.y + 2.0 + i as f32, 1.0, 1.0, hex("e0504a"));
+        }
     }
 
     // Speed badge, unless running at Normal speed.
@@ -807,9 +908,10 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
             Speed::Hardcore => hex("e0504a"),
             _ => hex("f2c94c"),
         };
-        v.rect(41.0, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
-        v.rect(42.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
-        text(v, &label, 43.0, PLAY_Y + 5.0, col);
+        let x = MUSIC_RECT.x + MUSIC_RECT.w + 2.0;
+        v.rect(x, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
+        v.rect(x + 1.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
+        text(v, &label, x + 2.0, PLAY_Y + 5.0, col);
     }
 
     // Frame around the play area.

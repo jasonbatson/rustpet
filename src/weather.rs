@@ -146,7 +146,7 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
 }
 
 /// About every other six-second window of a storm, a double flash.
-fn lightning(t: f32) -> bool {
+pub fn lightning(t: f32) -> bool {
     let window = (t / 6.0).floor();
     let into = t - window * 6.0;
     rnd(window as u32 + 3000) < 0.5 && (into < 0.1 || (0.2..0.28).contains(&into))
