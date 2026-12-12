@@ -1,6 +1,7 @@
 //! Full-window journal screens: the Bestiary and the Graveyard.
 
 use crate::art::{hex, text, text_width, Art, DrawOpts, PetSprite, View, VH, VW};
+use crate::achievements::Achievement;
 use crate::journal::Journal;
 use crate::pet::{DeathCause, Form, Pet, Phase, Species};
 use crate::scenery;
@@ -318,4 +319,34 @@ pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), selected: usize) 
         }
     }
     footer(v, hover.unwrap_or("O: close   up/down select   enter/click change"));
+}
+
+/// Achievements shown per page.
+pub const ACHIEVEMENTS_PER_PAGE: usize = 8;
+
+/// Achievements. Locked ones show only a name; how to earn them stays hidden.
+pub fn draw_achievements(v: &View, j: &Journal, scroll: usize) {
+    background(v);
+    let white = hex("f0f0f0");
+    let dim = hex("8a8aa0");
+    let gold = hex("f2c94c");
+    text(v, "ACHIEVEMENTS", 4.0, 3.0, white);
+    let count = format!("{}/{}", j.achievements.len(), Achievement::ALL.len());
+    text(v, &count, VW - 4.0 - text_width(&count), 3.0, dim);
+
+    for (row, a) in Achievement::ALL.iter().skip(scroll).take(ACHIEVEMENTS_PER_PAGE).enumerate() {
+        let y = 20.0 + row as f32 * 21.0;
+        if row % 2 == 0 {
+            v.rect(0.0, y - 1.0, VW, 21.0, hex("23233a"));
+        }
+        let got = j.has_achievement(*a);
+        v.rect(4.0, y + 2.0, 12.0, 12.0, hex("0d0d14"));
+        v.rect(5.0, y + 3.0, 10.0, 10.0, if got { gold } else { hex("33334a") });
+        text(v, if got { "*" } else { "?" }, 8.0, y + 5.0, if got { hex("0d0d14") } else { dim });
+        text(v, &a.name().to_uppercase(), 22.0, y + 3.0, if got { gold } else { white });
+        let line = if got { a.condition().to_uppercase() } else { "???".to_string() };
+        text(v, &line, 22.0, y + 11.0, dim);
+    }
+    let more = Achievement::ALL.len() > ACHIEVEMENTS_PER_PAGE;
+    footer(v, if more { "Up/Down: scroll   A: close" } else { "A: close" });
 }

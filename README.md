@@ -164,6 +164,7 @@ down.
 | Click pet |        | Pet it for a small Fun boost                                           |
 | B         | 📖     | Open or close the Bestiary                                             |
 | H         | 📊     | Open or close the Stats screen (totals, causes of death, recent pets) |
+| A         | 🏆     | Open or close Achievements (unlock conditions stay hidden until earned) |
 | O         | ⚙      | Open or close Settings (sound, game speed, background)                 |
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |

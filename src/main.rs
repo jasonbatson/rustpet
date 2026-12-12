@@ -1,5 +1,6 @@
 mod art;
 mod audio;
+mod achievements;
 mod journal;
 mod pet;
 mod save;
@@ -37,7 +38,8 @@ const BOOK_RECT: Rect = Rect { x: 2.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const GRAVES_RECT: Rect = Rect { x: 15.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const SCENES_RECT: Rect = Rect { x: 28.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const STATS_RECT: Rect = Rect { x: 41.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-const SETTINGS_RECT: Rect = Rect { x: 67.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const TROPHY_RECT: Rect = Rect { x: 67.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const SETTINGS_RECT: Rect = Rect { x: 80.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 /// Music on/off button, beside the journal shortcuts.
 const MUSIC_RECT: Rect = Rect { x: 54.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 
@@ -49,6 +51,7 @@ enum Screen {
     Scenery,
     Stats,
     Settings,
+    Achievements,
 }
 
 fn button_rect(i: usize) -> Rect {
@@ -97,6 +100,7 @@ struct Ui {
     setting: usize,
     /// Seconds left to highlight the bestiary icon after a new discovery.
     book_glow: f32,
+    trophy_glow: f32,
     /// Seconds left to highlight the backgrounds icon after an unlock.
     scene_glow: f32,
     /// Season and weather last frame, to announce changes.
@@ -229,6 +233,7 @@ async fn main() {
         scroll: 0,
         setting: 0,
         book_glow: 0.0,
+        trophy_glow: 0.0,
         scene_glow: 0.0,
         clock: None,
         now: pet::now_secs(),
@@ -302,6 +307,11 @@ async fn main() {
         } else if is_key_pressed(KeyCode::H) || (clicked && ui.screen == Screen::Game && STATS_RECT.contains(mouse.into())) {
             ui.screen = open(Screen::Stats, ui.screen);
             clicked = false;
+        } else if is_key_pressed(KeyCode::A) || (clicked && ui.screen == Screen::Game && TROPHY_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Achievements, ui.screen);
+            ui.scroll = 0;
+            ui.trophy_glow = 0.0;
+            clicked = false;
         } else if is_key_pressed(KeyCode::O) || (clicked && ui.screen == Screen::Game && SETTINGS_RECT.contains(mouse.into())) {
             ui.screen = open(Screen::Settings, ui.screen);
             clicked = false;
@@ -340,8 +350,12 @@ async fn main() {
                 change_setting(&mut ui, &mut journal);
             }
         }
-        if ui.screen == Screen::Graveyard {
-            let max = journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE);
+        if ui.screen == Screen::Graveyard || ui.screen == Screen::Achievements {
+            let max = if ui.screen == Screen::Graveyard {
+                journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE)
+            } else {
+                achievements::Achievement::ALL.len().saturating_sub(screens::ACHIEVEMENTS_PER_PAGE)
+            };
             let wheel = mouse_wheel().1;
             if is_key_pressed(KeyCode::Down) || wheel < 0.0 {
                 ui.scroll = (ui.scroll + 1).min(max);
@@ -374,12 +388,24 @@ async fn main() {
                 pet.save();
             }
         } else if let Some(i) = pressed {
+            let mess = (pet.poops + pet.messes) as u32;
             let result = match i {
                 0 => pet.feed(),
                 1 => pet.play(),
                 2 => pet.clean(),
                 _ => pet.medicine(),
             };
+            let c = &mut journal.counts;
+            match result.1 {
+                Reaction::Ate => c.fed += 1,
+                Reaction::Played => c.played += 1,
+                Reaction::Cured => c.cured += 1,
+                Reaction::Cleaned => c.cleaned += mess,
+                _ => {}
+            }
+            if matches!(result.1, Reaction::Ate | Reaction::Played | Reaction::Cured | Reaction::Cleaned) {
+                journal.save();
+            }
             ui.react(result);
             pet.save();
         } else if clicked && Rect::new(ui.pet_x - 26.0, GROUND_Y - 50.0, 52.0, 52.0).contains(mouse.into()) {
@@ -496,6 +522,15 @@ async fn main() {
             }
         }
 
+        let unlocked = journal.award(&pet);
+        if !unlocked.is_empty() {
+            journal.save();
+            ui.trophy_glow = 8.0;
+            let more = if unlocked.len() > 1 { format!(" (+{})", unlocked.len() - 1) } else { String::new() };
+            ui.say(format!("Achievement: {}{}", unlocked[0].name(), more));
+            ui.audio.play(Sfx::Evolve);
+        }
+
         ui.save_timer += dt;
         if ui.save_timer > 15.0 {
             ui.save_timer = 0.0;
@@ -512,6 +547,7 @@ async fn main() {
             Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32),
             Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse),
             Screen::Settings => screens::draw_settings(&view, &journal, mouse, ui.setting),
+            Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll),
             Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet),
             Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll),
         }
@@ -575,6 +611,7 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     ui.audio.update(tune, dt);
     ui.msg_t -= dt;
     ui.book_glow = (ui.book_glow - dt).max(0.0);
+    ui.trophy_glow = (ui.trophy_glow - dt).max(0.0);
     ui.scene_glow = (ui.scene_glow - dt).max(0.0);
     ui.flash = (ui.flash - dt * 1.5).max(0.0);
     ui.egg_shake = (ui.egg_shake - dt).max(0.0);
@@ -930,6 +967,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
         (STATS_RECT, "ico_stats", false),
         (MUSIC_RECT, "ico_music", false),
+        (TROPHY_RECT, "ico_trophy", ui.trophy_glow > 0.0),
         (SETTINGS_RECT, "ico_gear", false),
     ];
     for (r, icon, glow) in icons {

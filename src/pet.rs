@@ -449,6 +449,9 @@ pub struct Pet {
     /// The game speed setting, set from the journal.
     #[serde(skip)]
     pub speed: Speed,
+    /// Game-time seconds since the last care mistake (sickness or a need
+    /// running dry). Used by achievements.
+    pub clean_streak: f64,
     /// Why the pet died, once it has.
     pub death: Option<DeathCause>,
     /// Unix time of the last save.
@@ -592,6 +595,7 @@ impl Pet {
             weather: Weather::Clear,
             sheltered: false,
             speed: Speed::Normal,
+            clean_streak: 0.0,
             death: None,
             saved_at: now_secs(),
         }
@@ -830,6 +834,12 @@ impl Pet {
             events.push(Event::WokeUp);
         }
 
+        if self.sick || (sp.eats && self.hunger <= 0.0) || self.hygiene <= 0.0 || self.happy <= 0.0 {
+            self.clean_streak = 0.0;
+        } else {
+            self.clean_streak += dt as f64;
+        }
+
         for v in [
             &mut self.hunger,
             &mut self.happy,
@@ -932,6 +942,7 @@ impl Pet {
             ("Feeling better!".into(), Reaction::Cured)
         } else {
             bump(&mut self.happy, -10.0);
+            self.clean_streak = 0.0;
             ("Yuck! Not sick!".into(), Reaction::Refused)
         }
     }

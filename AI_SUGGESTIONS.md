@@ -169,7 +169,7 @@ haven't found yet. This gives players a reason to raise another egg.
 Remember past pets with their name, species, age at death, and cause. It works
 well with the existing gravestone sprite.
 
-### Achievements (S–M)
+### ~~Achievements (S–M)~~ ✅ Done
 "Raised a Troll to adulthood", "Hatched a shiny", "Zero care mistakes for a
 day", "Cleaned 100 poops".
 

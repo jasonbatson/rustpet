@@ -279,6 +279,15 @@ oGGGGGo
 oGoGoGo
 ooooooo
 
+@ico_trophy
+ooooooo
+oGGGGGo
+oGGGGGo
+.oGGGo.
+..oGo..
+..oGo..
+.ooooo.
+
 @ico_scene
 ooooooo
 oBBBBko

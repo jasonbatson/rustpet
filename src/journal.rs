@@ -7,7 +7,9 @@
 
 use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Speed, Trait};
 use crate::save::{back_up, data_file, write_json};
+use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
+use std::collections::BTreeMap;
 use crate::scenery::Scene;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -66,6 +68,10 @@ pub struct Journal {
     pub shinies: BTreeSet<Species>,
     /// Every pet that has died, oldest first.
     pub graves: Vec<Grave>,
+    /// Unlocked achievements, with the Unix time each was earned.
+    pub achievements: BTreeMap<Achievement, u64>,
+    /// Lifetime care counters.
+    pub counts: Counts,
     /// Chosen play-area background (`None` is the Meadow).
     pub background: Scene,
     /// Game speed setting.
