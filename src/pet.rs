@@ -517,8 +517,10 @@ pub enum TimeOfDay {
     Night,
 }
 
-/// By day, a pet with less Energy than this takes a nap.
+/// By day, a pet with less Energy than this takes a nap...
 pub const NAP_BELOW: f32 = 20.0;
+/// ...and wakes once it's back above this.
+pub const NAP_UNTIL: f32 = 60.0;
 
 /// Length of one time-of-day period, in seconds.
 pub const PERIOD_SECS: u64 = 15 * 60;
@@ -808,11 +810,14 @@ impl Pet {
         }
 
         // Sleep cycle. Pets go to bed when night falls and sleep until
-        // morning. By day, a tired pet naps until it's fully rested.
+        // morning. By day, a pet only sleeps while it's tired: it naps when
+        // Energy runs low and wakes once it has recovered. That also wakes a
+        // pet found asleep by day for any other reason, such as an old save
+        // or the clock jumping back after Debug speed.
         if !self.asleep && (self.night || self.energy < NAP_BELOW) {
             self.asleep = true;
             events.push(Event::FellAsleep);
-        } else if self.asleep && !self.night && self.energy >= 100.0 {
+        } else if self.asleep && !self.night && self.energy >= NAP_UNTIL {
             self.asleep = false;
             events.push(Event::WokeUp);
         }
@@ -1089,11 +1094,24 @@ mod tests {
         p.energy = NAP_BELOW - 1.0;
         p.tick(1.0, &mut ev);
         assert!(p.asleep, "naps when tired");
-        p.tick(300.0, &mut ev);
+        p.tick(120.0, &mut ev);
         assert!(p.asleep, "keeps napping until rested");
-        p.tick(300.0, &mut ev);
+        p.tick(180.0, &mut ev);
         p.tick(1.0, &mut ev);
         assert!(!p.asleep, "wakes once rested");
+        assert!(p.energy >= NAP_UNTIL);
+    }
+
+    #[test]
+    fn rested_pets_wake_up_by_day() {
+        // E.g. an old save, or leaving Debug speed during a sped-up night.
+        let mut ev = Vec::new();
+        let mut p = as_species(Species::Troll);
+        p.asleep = true;
+        p.energy = 75.0;
+        p.tick(1.0, &mut ev);
+        assert!(!p.asleep);
+        assert!(ev.contains(&Event::WokeUp));
     }
 
     #[test]

@@ -176,7 +176,7 @@ moon and stars. The light fades gently into each new period.
 
 Pets look after their own sleep. They go to bed when night falls and sleep
 until morning, and during the day a tired pet (Energy below 20) takes a nap
-until it's fully rested. You can't feed or play with a sleeping pet, but you
+until Energy is back above 60. You can't feed or play with a sleeping pet, but you
 can still clean up and give it meds.
 
 ### Seasons and weather
