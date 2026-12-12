@@ -1,0 +1,211 @@
+//! The monster journal: everything discovered across all pets (the bestiary)
+//! and a record of every pet that has died (the graveyard).
+//!
+//! Stored in `journal.json` next to `save.json`, with its own version number.
+//! Recording is idempotent: `observe` can be called as often as you like and
+//! reports whether anything new was learned.
+
+use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Trait};
+use crate::save::{back_up, data_file, write_json};
+use crate::scenery::Scene;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// The journal format version this build writes.
+pub const JOURNAL_VERSION: u32 = 1;
+
+/// A pet that has passed on.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Grave {
+    pub id: u64,
+    pub name: String,
+    pub species: Species,
+    pub form: Option<Form>,
+    pub shiny: bool,
+    pub personality: Option<Trait>,
+    /// Age at death, in seconds.
+    pub age: f64,
+    pub cause: Option<DeathCause>,
+    /// Unix time of death.
+    pub died_at: u64,
+}
+
+impl Grave {
+    pub fn title(&self) -> &'static str {
+        title_of(self.species, self.form)
+    }
+}
+
+#[derive(Serialize, Deserialize, Default, Debug)]
+#[serde(default)]
+pub struct Journal {
+    pub version: u32,
+    /// Species that have hatched.
+    pub species: BTreeSet<Species>,
+    /// Adult forms reached.
+    pub forms: BTreeSet<(Species, Form)>,
+    /// Species seen as shinies.
+    pub shinies: BTreeSet<Species>,
+    /// Every pet that has died, oldest first.
+    pub graves: Vec<Grave>,
+    /// Chosen play-area background (`None` is the Meadow).
+    pub background: Scene,
+}
+
+impl Journal {
+    /// Record what this pet shows us. Returns true if anything was new.
+    pub fn observe(&mut self, pet: &Pet) -> bool {
+        if pet.phase == Phase::Egg {
+            return false;
+        }
+        let mut changed = self.species.insert(pet.species);
+        if let Some(f) = pet.form {
+            changed |= self.forms.insert((pet.species, f));
+        }
+        if pet.shiny {
+            changed |= self.shinies.insert(pet.species);
+        }
+        if pet.phase == Phase::Dead && !self.graves.iter().any(|g| g.id == pet.id) {
+            self.graves.push(Grave {
+                id: pet.id,
+                name: pet.name.clone(),
+                species: pet.species,
+                form: pet.form,
+                shiny: pet.shiny,
+                personality: pet.personality,
+                age: pet.age,
+                cause: pet.death,
+                died_at: now_secs(),
+            });
+            changed = true;
+        }
+        changed
+    }
+
+    /// The Meadow is always unlocked; other scenes unlock when their species hatches.
+    pub fn has_scene(&self, scene: Scene) -> bool {
+        scene.is_none_or(|s| self.species.contains(&s))
+    }
+
+    /// The background to draw: the chosen one, if it's (still) unlocked.
+    pub fn scene(&self) -> Scene {
+        if self.has_scene(self.background) { self.background } else { None }
+    }
+
+    pub fn has_form(&self, s: Species, f: Form) -> bool {
+        self.forms.contains(&(s, f))
+    }
+
+    /// The longest-lived pet, if any.
+    pub fn oldest(&self) -> Option<&Grave> {
+        self.graves.iter().max_by(|a, b| a.age.total_cmp(&b.age))
+    }
+
+    /// Load the journal. A missing file gives an empty journal; a damaged or
+    /// newer one is backed up (never overwritten) and replaced by an empty one.
+    pub fn load() -> Journal {
+        let path = data_file("journal.json");
+        let Ok(data) = std::fs::read(&path) else {
+            return Journal::default();
+        };
+        match serde_json::from_slice::<Journal>(&data) {
+            Ok(j) if j.version <= JOURNAL_VERSION => j,
+            result => {
+                match result {
+                    Ok(j) => eprintln!("rustpet: journal is version {}, newer than this build", j.version),
+                    Err(e) => eprintln!("rustpet: journal is damaged: {e}"),
+                }
+                if let Some(dest) = back_up(&path) {
+                    eprintln!("rustpet: old journal kept at {}", dest.display());
+                }
+                Journal::default()
+            }
+        }
+    }
+
+    pub fn save(&mut self) {
+        self.version = JOURNAL_VERSION;
+        write_json(&data_file("journal.json"), self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pet(species: Species) -> Pet {
+        let mut p = Pet::new_egg();
+        p.phase = Phase::Alive;
+        p.species = species;
+        p.name = "Test".into();
+        p
+    }
+
+    #[test]
+    fn eggs_teach_nothing() {
+        let mut j = Journal::default();
+        assert!(!j.observe(&Pet::new_egg()));
+        assert!(j.species.is_empty());
+    }
+
+    #[test]
+    fn records_species_forms_and_shinies_once() {
+        let mut j = Journal::default();
+        let mut p = pet(Species::Imp);
+        assert!(j.observe(&p));
+        assert!(!j.observe(&p));
+        p.form = Some(Form::Playful);
+        p.shiny = true;
+        assert!(j.observe(&p));
+        assert!(!j.observe(&p));
+        assert!(j.species.contains(&Species::Imp));
+        assert!(j.has_form(Species::Imp, Form::Playful));
+        assert!(!j.has_form(Species::Imp, Form::Good));
+        assert!(j.shinies.contains(&Species::Imp));
+    }
+
+    #[test]
+    fn each_death_gets_one_grave() {
+        let mut j = Journal::default();
+        let mut p = pet(Species::Troll);
+        p.age = 5000.0;
+        p.phase = Phase::Dead;
+        p.death = Some(DeathCause::Sickness);
+        assert!(j.observe(&p));
+        assert!(!j.observe(&p));
+        assert_eq!(j.graves.len(), 1);
+        assert_eq!(j.graves[0].cause, Some(DeathCause::Sickness));
+
+        let mut q = pet(Species::Slime);
+        q.age = 9000.0;
+        q.phase = Phase::Dead;
+        j.observe(&q);
+        assert_eq!(j.graves.len(), 2);
+        assert_eq!(j.oldest().unwrap().species, Species::Slime);
+    }
+
+    #[test]
+    fn scenes_unlock_with_species() {
+        let mut j = Journal::default();
+        assert!(j.has_scene(None));
+        assert!(!j.has_scene(Some(Species::Troll)));
+        j.background = Some(Species::Troll);
+        assert_eq!(j.scene(), None, "locked scene falls back to the Meadow");
+        j.observe(&pet(Species::Troll));
+        assert!(j.has_scene(Some(Species::Troll)));
+        assert_eq!(j.scene(), Some(Species::Troll));
+    }
+
+    #[test]
+    fn journal_round_trips() {
+        let mut j = Journal::default();
+        let mut p = pet(Species::Dragon);
+        p.form = Some(Form::Good);
+        p.phase = Phase::Dead;
+        j.observe(&p);
+        let json = serde_json::to_string(&j).unwrap();
+        let back: Journal = serde_json::from_str(&json).unwrap();
+        assert!(back.has_form(Species::Dragon, Form::Good));
+        assert_eq!(back.graves.len(), 1);
+    }
+}

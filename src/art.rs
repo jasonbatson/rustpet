@@ -35,6 +35,12 @@ impl View {
         );
     }
 
+    /// A view drawing at virtual (x, y) of this one, `scale` times the size.
+    /// Used to draw scenes into the play area and into thumbnails.
+    pub fn sub(&self, x: f32, y: f32, scale: f32) -> View {
+        View { s: self.s * scale, ox: self.ox + x * self.s, oy: self.oy + y * self.s }
+    }
+
     /// Window coordinates -> virtual coordinates.
     pub fn to_virtual(&self, (mx, my): (f32, f32)) -> (f32, f32) {
         ((mx - self.ox) / self.s, (my - self.oy) / self.s)

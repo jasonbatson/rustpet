@@ -24,7 +24,7 @@ const PLAYFUL_PLAYS: u32 = 8;
 /// Fraction of growing-up time spent neglected that leads to the neglected form.
 const NEGLECT_LIMIT: f64 = 0.2;
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Species {
     Goblin,
     Orc,
@@ -276,7 +276,7 @@ impl Stage {
 }
 
 /// The adult form a pet evolves into, decided by how it was raised.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Form {
     /// Well cared for.
     Good,
@@ -287,6 +287,8 @@ pub enum Form {
 }
 
 impl Form {
+    pub const ALL: [Form; 3] = [Form::Good, Form::Neglected, Form::Playful];
+
     fn index(self) -> usize {
         self as usize
     }
@@ -298,6 +300,36 @@ impl Form {
             Form::Neglected => "neglected",
             Form::Playful => "playful",
         }
+    }
+}
+
+/// Why a pet died.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DeathCause {
+    OldAge,
+    Sickness,
+    Starvation,
+    Filth,
+    Sadness,
+}
+
+impl DeathCause {
+    pub fn describe(self) -> &'static str {
+        match self {
+            DeathCause::OldAge => "Old age",
+            DeathCause::Sickness => "Sickness",
+            DeathCause::Starvation => "Starvation",
+            DeathCause::Filth => "Filth",
+            DeathCause::Sadness => "Loneliness",
+        }
+    }
+}
+
+/// "Goblin" for a pet that hasn't evolved, otherwise the form's name.
+pub fn title_of(species: Species, form: Option<Form>) -> &'static str {
+    match form {
+        Some(f) => species.info().forms[f.index()],
+        None => species.info().name,
     }
 }
 
@@ -361,6 +393,8 @@ pub enum Reaction {
 pub struct Pet {
     /// Save format version; set by `save()`, checked by `load()`.
     pub version: u32,
+    /// Random identifier, so the graveyard records each pet once.
+    pub id: u64,
     pub phase: Phase,
     pub species: Species,
     pub name: String,
@@ -393,8 +427,8 @@ pub struct Pet {
     pub poop_in: Option<f32>,
     pub asleep: bool,
     pub lights_on: bool,
-    /// The pet died of old age rather than neglect.
-    pub old_age: bool,
+    /// Why the pet died, once it has.
+    pub death: Option<DeathCause>,
     /// Unix time of the last save.
     pub saved_at: u64,
 }
@@ -421,6 +455,7 @@ impl Pet {
     pub fn new_egg() -> Pet {
         Pet {
             version: crate::save::SAVE_VERSION,
+            id: ((gen_range(0u32, u32::MAX) as u64) << 32) | gen_range(0u32, u32::MAX) as u64,
             phase: Phase::Egg,
             species: Species::Goblin,
             name: String::new(),
@@ -444,7 +479,7 @@ impl Pet {
             poop_in: None,
             asleep: false,
             lights_on: true,
-            old_age: false,
+            death: None,
             saved_at: now_secs(),
         }
     }
@@ -465,10 +500,7 @@ impl Pet {
 
     /// "Goblin" while growing up, then the form's name, e.g. "Goblin Chieftain".
     pub fn title(&self) -> &'static str {
-        match self.form {
-            Some(f) => self.info().forms[f.index()],
-            None => self.info().name,
-        }
+        title_of(self.species, self.form)
     }
 
     /// Look key in `sprites.txt` for the current form, e.g. "goblin_good".
@@ -656,7 +688,17 @@ impl Pet {
         }
 
         if self.health <= 0.0 || self.age >= self.lifespan {
-            self.old_age = self.health > 0.0;
+            self.death = Some(if self.health > 0.0 {
+                DeathCause::OldAge
+            } else if self.sick {
+                DeathCause::Sickness
+            } else if self.hunger <= 0.0 {
+                DeathCause::Starvation
+            } else if self.hygiene <= 0.0 {
+                DeathCause::Filth
+            } else {
+                DeathCause::Sadness
+            });
             self.phase = Phase::Dead;
             self.asleep = false;
             events.push(Event::Died);
@@ -814,7 +856,7 @@ mod tests {
             p.tick(1.0, &mut ev);
         }
         assert_eq!(p.phase, Phase::Dead);
-        assert!(!p.old_age);
+        assert!(matches!(p.death, Some(c) if c != DeathCause::OldAge));
         assert!(ev.contains(&Event::Died));
     }
 
@@ -923,7 +965,7 @@ mod tests {
         p.age = p.lifespan - 1.0;
         p.tick(2.0, &mut ev);
         assert_eq!(p.phase, Phase::Dead);
-        assert!(p.old_age);
+        assert_eq!(p.death, Some(DeathCause::OldAge));
     }
 
     #[test]

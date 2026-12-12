@@ -113,7 +113,7 @@ example a Slime enjoying the rain or a Kobold shivering in snow.
   head, the Kobold wags its tail
 - A hatching sequence where shell pieces fly off
 
-### Backgrounds per species (S)
+### ~~Backgrounds per species (S)~~ ✅ Done
 Goblins in a cave, Orcs in a war camp, Slimes in a swamp, Trolls under a
 bridge, Kobolds in a mine. Alternatively, the player could choose the scenery
 or buy it in the shop.
@@ -161,11 +161,11 @@ Show the current pet's age, times fed, care mistakes, and favourite food.
 
 ## 5. Long-term goals and collection
 
-### Monster Journal / Bestiary (M)
+### ~~Monster Journal / Bestiary (M)~~ ✅ Done
 Record every species and evolution you've raised, with silhouettes for ones you
 haven't found yet. This gives players a reason to raise another egg.
 
-### Graveyard / Hall of Fame (S)
+### ~~Graveyard / Hall of Fame (S)~~ ✅ Done
 Remember past pets with their name, species, age at death, and cause. It works
 well with the existing gravestone sprite.
 

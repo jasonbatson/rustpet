@@ -161,7 +161,10 @@ down.
 | 4 / L     | Light  | Toggles the lights. A tired pet only falls asleep in the dark          |
 | 5 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
-| Esc       |        | Save and quit                                                          |
+| B         | 📖     | Open or close the Bestiary                                             |
+| G         | 🪦     | Open or close the Graveyard                                            |
+| S         | 🖼     | Open or close the background picker                                    |
+| Esc       |        | Close the open journal screen; otherwise save and quit                 |
 
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
@@ -213,12 +216,61 @@ with perfect care, every pet dies of **old age** at some point between 5 and 7
 days old. Press any button and a new egg appears, maybe holding a different
 monster.
 
+## Bestiary and Graveyard
+
+Small icons in the top-left corner of the play area open your monster
+journal. It's kept across every pet you raise.
+
+**Bestiary** (book icon, or **B**) lists all ten species and their three adult
+forms. Monsters you haven't hatched, and forms you haven't reached, show as dark
+silhouettes. Hover over one for a hint on how to unlock it ("raise it with
+care", "neglect it", "play with it a lot"). A gold star marks species you've
+seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/10
+FORMS 7/30`. The book icon flashes when you discover something new.
+
+**Graveyard** (gravestone icon, or **G**) remembers every pet that has died,
+newest first: its name and form, how long it lived, and what it died of (old
+age, sickness, starvation, filth or loneliness). The pet that lived longest is
+shown at the top. Scroll with the arrow keys or the mouse wheel.
+
+Click the bar at the bottom of either screen, or press Esc, to go back to your
+pet. Time keeps passing while the journal is open.
+
+## Backgrounds
+
+Your pet starts out in the **Meadow**. Every species you hatch unlocks a themed
+background, which stays unlocked for good:
+
+| Background     | Unlocked by | Scene                                               |
+|----------------|-------------|-----------------------------------------------------|
+| Meadow         | (always)    | Blue sky, drifting clouds, rolling hills            |
+| Goblin Cave    | Goblin      | Stalactites, flickering torches, a pile of loot     |
+| Slime Swamp    | Slime       | Dead trees, reeds, murky water with rising bubbles  |
+| Kobold Mine    | Kobold      | Timber supports, a hanging lantern, glinting gems, rails |
+| Orc War Camp   | Orc         | Sunset, red mountains, palisade, tents with banners |
+| Skeleton Crypt | Skeleton    | Stone bricks, skull alcoves, candles, cobwebs       |
+| Imp Inferno    | Imp         | Volcanoes, a lava river, drifting embers            |
+| Mushroom Grove | Myconid     | Giant mushrooms and floating glowing motes          |
+| Troll Bridge   | Troll       | Under a stone bridge, beside a flowing river        |
+| Treasure Vault | Mimic       | Heaps of gold, a chest, torches and a banner        |
+| Dragon's Peak  | Baby Dragon | A mountaintop above a sea of clouds at sunset       |
+
+Open the picker with the picture icon or **S**. It shows a live thumbnail of
+each background you've unlocked; locked ones show as `???`, with a hint about
+how rare the monster is that unlocks them. Click a thumbnail to move your pet
+there. The picture icon flashes when a new background unlocks. Turning off the
+lights darkens any background.
+
 ## Saving and time away
 
 The game saves to `~/.local/share/rustpet/save.json` every 15 seconds, after
 every action, and when you quit. **Time keeps passing while the game is
 closed**, up to 12 hours, so a neglected pet may be hungry, dirty, or worse
 when you come back.
+
+The journal is stored separately in `~/.local/share/rustpet/journal.json`, so
+starting a new egg never loses your discoveries, unlocked backgrounds, or the
+background you chose.
 
 Save files carry a version number, so saves from older releases load in newer
 ones. If a save is damaged, or was written by a newer release, the game

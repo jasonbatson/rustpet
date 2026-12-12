@@ -1,11 +1,15 @@
 mod art;
+mod journal;
 mod pet;
 mod save;
+mod scenery;
+mod screens;
 
+use journal::Journal;
 use art::{hex, text, text_centered, Art, DrawOpts, PetSprite, View, VW};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
-use pet::{Event, Pet, Phase, Reaction, Stage};
+use pet::{DeathCause, Event, Pet, Phase, Reaction, Stage};
 use std::f32::consts::PI;
 
 // Layout, in virtual pixels.
@@ -24,6 +28,19 @@ const BUTTONS: [(&str, &str, KeyCode, KeyCode); 5] = [
     ("LIGHT", "ico_light", KeyCode::Key4, KeyCode::L),
     ("MEDS", "ico_meds", KeyCode::Key5, KeyCode::M),
 ];
+
+/// Journal shortcuts in the top-left corner of the play area.
+const BOOK_RECT: Rect = Rect { x: 2.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const GRAVES_RECT: Rect = Rect { x: 15.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const SCENES_RECT: Rect = Rect { x: 28.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+
+#[derive(Clone, Copy, PartialEq)]
+enum Screen {
+    Game,
+    Bestiary,
+    Graveyard,
+    Scenery,
+}
 
 fn button_rect(i: usize) -> Rect {
     Rect::new(1.0 + i as f32 * 32.0, BTN_Y, BTN_W, BTN_H)
@@ -57,6 +74,13 @@ struct Ui {
     /// Mimics sometimes pretend to be an ordinary chest.
     disguised: bool,
     disguise_t: f32,
+    screen: Screen,
+    /// First grave shown on the graveyard screen.
+    scroll: usize,
+    /// Seconds left to highlight the bestiary icon after a new discovery.
+    book_glow: f32,
+    /// Seconds left to highlight the backgrounds icon after an unlock.
+    scene_glow: f32,
 }
 
 impl Ui {
@@ -154,6 +178,10 @@ async fn main() {
         save_timer: 0.0,
         disguised: false,
         disguise_t: 5.0,
+        screen: Screen::Game,
+        scroll: 0,
+        book_glow: 0.0,
+        scene_glow: 0.0,
     };
 
     let mut pet = match save::load() {
@@ -181,6 +209,11 @@ async fn main() {
         }
     };
 
+    let mut journal = Journal::load();
+    if journal.observe(&pet) {
+        journal.save();
+    }
+
     let mut events = Vec::new();
     loop {
         let dt = get_frame_time().min(0.25);
@@ -194,7 +227,55 @@ async fn main() {
             }
         }
         let mouse = view.to_virtual(mouse_position());
-        let clicked = is_mouse_button_pressed(MouseButton::Left);
+        let mut clicked = is_mouse_button_pressed(MouseButton::Left);
+
+        // Journal screens.
+        let footer = Rect::new(0.0, art::VH - 11.0, VW, 11.0);
+        let open = |want: Screen, now: Screen| if now == want { Screen::Game } else { want };
+        if is_key_pressed(KeyCode::B) || (clicked && ui.screen == Screen::Game && BOOK_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Bestiary, ui.screen);
+            ui.book_glow = 0.0;
+            clicked = false;
+        } else if is_key_pressed(KeyCode::G) || (clicked && ui.screen == Screen::Game && GRAVES_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Graveyard, ui.screen);
+            ui.scroll = 0;
+            clicked = false;
+        } else if is_key_pressed(KeyCode::S) || (clicked && ui.screen == Screen::Game && SCENES_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Scenery, ui.screen);
+            ui.scene_glow = 0.0;
+            clicked = false;
+        } else if ui.screen == Screen::Scenery && clicked {
+            let picked = scenery::all().enumerate().find(|(i, _)| screens::scene_rect(*i).contains(mouse.into()));
+            if let Some((_, scene)) = picked {
+                if journal.has_scene(scene) && journal.background != scene {
+                    journal.background = scene;
+                    journal.save();
+                    ui.say(format!("Moved to the {}.", scenery::name(scene)));
+                }
+            }
+        } else if ui.screen != Screen::Game && clicked && footer.contains(mouse.into()) {
+            ui.screen = Screen::Game;
+        }
+        let quit = is_quit_requested() || (is_key_pressed(KeyCode::Escape) && ui.screen == Screen::Game);
+        if is_key_pressed(KeyCode::Escape) {
+            ui.screen = Screen::Game;
+        }
+        if ui.screen == Screen::Graveyard {
+            let max = journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE);
+            let wheel = mouse_wheel().1;
+            if is_key_pressed(KeyCode::Down) || wheel < 0.0 {
+                ui.scroll = (ui.scroll + 1).min(max);
+            }
+            if is_key_pressed(KeyCode::Up) || wheel > 0.0 {
+                ui.scroll = ui.scroll.saturating_sub(1);
+            }
+        }
+        if ui.screen != Screen::Game {
+            // The pet can't be cared for from the journal.
+            pressed = None;
+            clicked = false;
+        }
+
         if clicked {
             for i in 0..BUTTONS.len() {
                 if button_rect(i).contains(mouse.into()) {
@@ -266,13 +347,25 @@ async fn main() {
                 Event::FellAsleep => ui.say("Zzz..."),
                 Event::WokeUp => ui.say(format!("{} woke up!", pet.name)),
                 Event::Died => {
-                    if pet.old_age {
-                        ui.say(format!("{} lived a long, full life.", pet.name));
-                    } else {
-                        ui.say(format!("{} has passed on...", pet.name));
+                    match pet.death {
+                        Some(DeathCause::OldAge) => ui.say(format!("{} lived a long, full life.", pet.name)),
+                        Some(c) => ui.say(format!("{} died: {}", pet.name, c.describe())),
+                        None => ui.say(format!("{} has passed on...", pet.name)),
                     }
                     pet.save();
                 }
+            }
+        }
+
+        let new_species = !journal.species.contains(&pet.species);
+        let new_form = pet.form.is_some_and(|f| !journal.has_form(pet.species, f));
+        if journal.observe(&pet) {
+            journal.save();
+            if new_species || new_form {
+                ui.book_glow = 8.0;
+            }
+            if new_species {
+                ui.scene_glow = 8.0;
             }
         }
 
@@ -281,13 +374,18 @@ async fn main() {
             ui.save_timer = 0.0;
             pet.save();
         }
-        if is_quit_requested() || is_key_pressed(KeyCode::Escape) {
+        if quit {
             pet.save();
             break;
         }
 
         update_ui(&mut ui, &pet, dt);
-        draw(&view, &ui, &pet, mouse);
+        match ui.screen {
+            Screen::Game => draw(&view, &ui, &pet, journal.scene(), mouse),
+            Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32),
+            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse),
+            Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll),
+        }
         next_frame().await;
     }
 }
@@ -295,6 +393,8 @@ async fn main() {
 fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     let t = get_time() as f32;
     ui.msg_t -= dt;
+    ui.book_glow = (ui.book_glow - dt).max(0.0);
+    ui.scene_glow = (ui.scene_glow - dt).max(0.0);
     ui.flash = (ui.flash - dt * 1.5).max(0.0);
     ui.egg_shake = (ui.egg_shake - dt).max(0.0);
     ui.pat_cooldown -= dt;
@@ -399,7 +499,7 @@ fn bar_color(v: f32) -> Color {
     }
 }
 
-fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
+fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) {
     let t = get_time() as f32;
     let art = &ui.art;
     clear_background(hex("0d0d14"));
@@ -449,27 +549,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
     }
 
     // ------------------------------------------------------------ play area
-    // Sky, hills, ground.
-    v.rect(0.0, PLAY_Y, VW, PLAY_H, hex("8ecbf0"));
-    v.rect(0.0, PLAY_Y + 30.0, VW, 20.0, hex("a6d8f4"));
-    for (i, cx) in [20.0, 95.0, 150.0].iter().enumerate() {
-        let x = (cx + t * (2.0 + i as f32)) % (VW + 40.0) - 20.0;
-        let y = PLAY_Y + 8.0 + i as f32 * 9.0;
-        v.rect(x, y, 18.0, 4.0, WHITE);
-        v.rect(x + 4.0, y - 3.0, 9.0, 3.0, WHITE);
-    }
-    // Rolling hills, one pixel column at a time.
-    for x in 0..VW as i32 {
-        let xf = x as f32;
-        let h = (12.0 + 5.0 * (xf / 14.0).sin() + 3.0 * (xf / 5.3 + 1.0).sin()).round();
-        v.rect(xf, GROUND_Y - h, 1.0, h, hex("6fb85a"));
-    }
-    v.rect(0.0, GROUND_Y - 2.0, VW, PLAY_Y + PLAY_H - GROUND_Y + 2.0, hex("4e9a3a"));
-    for i in 0..20 {
-        let x = (i * 37 % 160) as f32;
-        let y = GROUND_Y + (i * 13 % 12) as f32;
-        v.rect(x, y, 2.0, 1.0, hex("3c7d2c"));
-    }
+    scenery::draw(&v.sub(0.0, PLAY_Y, 1.0), scene, t);
 
     // Poops, lined up from the right.
     for i in 0..pet.poops {
@@ -616,6 +696,21 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
     }
     if ui.flash > 0.0 {
         v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
+    }
+
+    // Journal shortcuts.
+    let icons = [
+        (BOOK_RECT, "ico_book", ui.book_glow > 0.0),
+        (GRAVES_RECT, "ico_grave", false),
+        (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
+    ];
+    for (r, icon, glow) in icons {
+        let hover = r.contains(mouse.into());
+        let pulse = glow && (t * 4.0).sin() > 0.0;
+        let bg = if pulse { hex("f2c94c") } else if hover { hex("4a4a66") } else { hex("1d1d2b") };
+        v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
+        art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
     }
 
     // Frame around the play area.

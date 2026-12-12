@@ -21,6 +21,9 @@
 //!   `messes`, `old_age`. Migrated: `growth` starts at the pet's `age`, and
 //!   hatched pets get a random `personality`. Pets already old enough evolve
 //!   on their first tick.
+//! - 3: `old_age: bool` replaced by `death: Option<DeathCause>`, and pets get
+//!   a random `id` (a default). The bestiary and graveyard are stored
+//!   separately, in `journal.json` (see `journal.rs`).
 
 use crate::pet::{now_secs, Pet, Trait, MAX_OFFLINE};
 use serde_json::Value;
@@ -28,7 +31,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// The save format version this build writes.
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -53,13 +56,31 @@ impl fmt::Display for LoadError {
     }
 }
 
-pub fn save_path() -> PathBuf {
+/// A file in the game's data folder, normally `~/.local/share/rustpet/`.
+pub fn data_file(name: &str) -> PathBuf {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("rustpet").join("save.json")
+    base.join("rustpet").join(name)
+}
+
+pub fn save_path() -> PathBuf {
+    data_file("save.json")
+}
+
+/// Write JSON to `path` atomically (write a temp file, then rename), logging
+/// any failure.
+pub fn write_json<T: serde::Serialize>(path: &Path, value: &T) {
+    let result = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| {
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(value).unwrap())?;
+        std::fs::rename(tmp, path)
+    });
+    if let Err(e) = result {
+        eprintln!("rustpet: could not save to {}: {e}", path.display());
+    }
 }
 
 /// Upgrade a save's JSON from version `from` to `SAVE_VERSION`, one step at a time.
@@ -80,8 +101,14 @@ fn migrate(mut v: Value, from: u32) -> Result<Value, LoadError> {
                     obj.insert("personality".into(), t);
                 }
             }
+            // 2 -> 3: the old-age flag becomes a cause of death.
+            2 => {
+                if obj.remove("old_age").and_then(|v| v.as_bool()) == Some(true) {
+                    obj.insert("death".into(), Value::from("OldAge"));
+                }
+            }
             // Add future steps here, e.g.
-            // 2 => { obj.insert("weight".into(), Value::from(50)); }
+            // 3 => { obj.insert("weight".into(), Value::from(50)); }
             _ => unreachable!("missing migration from save version {version}"),
         }
     }
@@ -108,7 +135,7 @@ pub fn parse(data: &[u8]) -> Result<Pet, LoadError> {
 
 /// Move an unusable save out of the way so starting a new egg can't overwrite
 /// it. Returns where it went.
-fn back_up(path: &Path) -> Option<PathBuf> {
+pub fn back_up(path: &Path) -> Option<PathBuf> {
     let dest = path.with_extension(format!("json.bak-{}", now_secs()));
     std::fs::rename(path, &dest).ok().map(|_| dest)
 }
@@ -143,19 +170,11 @@ pub fn load() -> Result<(Pet, u64), LoadError> {
 }
 
 impl Pet {
-    /// Write the pet to disk atomically (write a temp file, then rename).
+    /// Write the pet to disk.
     pub fn save(&mut self) {
         self.saved_at = now_secs();
         self.version = SAVE_VERSION;
-        let path = save_path();
-        let result = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| {
-            let tmp = path.with_extension("json.tmp");
-            std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap())?;
-            std::fs::rename(tmp, &path)
-        });
-        if let Err(e) = result {
-            eprintln!("rustpet: could not save to {}: {e}", path.display());
-        }
+        write_json(&save_path(), self);
     }
 }
 
@@ -202,6 +221,15 @@ mod tests {
         pet.tick(1.0, &mut ev);
         assert_eq!(pet.form, Some(crate::pet::Form::Good));
         assert_eq!(pet.title(), "Orc Warlord");
+    }
+
+    #[test]
+    fn migrates_old_age_flag() {
+        let v2 = br#"{"version": 2, "phase": "Dead", "species": "Troll", "old_age": true}"#;
+        let pet = parse(v2).unwrap();
+        assert_eq!(pet.death, Some(crate::pet::DeathCause::OldAge));
+        let v2 = br#"{"version": 2, "phase": "Dead", "species": "Troll", "old_age": false}"#;
+        assert_eq!(parse(v2).unwrap().death, None);
     }
 
     #[test]
