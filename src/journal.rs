@@ -37,6 +37,23 @@ impl Grave {
     }
 }
 
+/// Summary figures for the stats screen.
+#[derive(Default, Debug, PartialEq)]
+pub struct Stats {
+    pub raised: usize,
+    /// Combined lifetime of all dead pets, in seconds.
+    pub total_age: f64,
+    pub shiny: usize,
+    /// Deaths per cause, indexed by `DeathCause as usize`.
+    pub causes: [usize; DeathCause::ALL.len()],
+}
+
+impl Stats {
+    pub fn average_age(&self) -> f64 {
+        if self.raised == 0 { 0.0 } else { self.total_age / self.raised as f64 }
+    }
+}
+
 #[derive(Serialize, Deserialize, Default, Debug)]
 #[serde(default)]
 pub struct Journal {
@@ -104,6 +121,19 @@ impl Journal {
     /// The longest-lived pet, if any.
     pub fn oldest(&self) -> Option<&Grave> {
         self.graves.iter().max_by(|a, b| a.age.total_cmp(&b.age))
+    }
+
+    /// Totals across every pet that has died.
+    pub fn stats(&self) -> Stats {
+        let mut st = Stats { raised: self.graves.len(), ..Stats::default() };
+        for g in &self.graves {
+            st.total_age += g.age;
+            st.shiny += g.shiny as usize;
+            if let Some(c) = g.cause {
+                st.causes[c as usize] += 1;
+            }
+        }
+        st
     }
 
     /// Load the journal. A missing file gives an empty journal; a damaged or
@@ -187,6 +217,26 @@ mod tests {
         j.observe(&q);
         assert_eq!(j.graves.len(), 2);
         assert_eq!(j.oldest().unwrap().species, Species::Slime);
+    }
+
+    #[test]
+    fn stats_add_up() {
+        let mut j = Journal::default();
+        assert_eq!(j.stats().average_age(), 0.0);
+        for (age, cause, shiny) in [(100.0, DeathCause::Filth, false), (300.0, DeathCause::OldAge, true)] {
+            let mut p = pet(Species::Imp);
+            p.id = age as u64;
+            p.age = age;
+            p.shiny = shiny;
+            p.phase = Phase::Dead;
+            p.death = Some(cause);
+            j.observe(&p);
+        }
+        let st = j.stats();
+        assert_eq!((st.raised, st.shiny), (2, 1));
+        assert_eq!(st.average_age(), 200.0);
+        assert_eq!(st.causes[DeathCause::Filth as usize], 1);
+        assert_eq!(st.causes[DeathCause::OldAge as usize], 1);
     }
 
     #[test]

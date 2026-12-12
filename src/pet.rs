@@ -315,6 +315,14 @@ pub enum DeathCause {
 }
 
 impl DeathCause {
+    pub const ALL: [DeathCause; 5] = [
+        DeathCause::OldAge,
+        DeathCause::Sickness,
+        DeathCause::Starvation,
+        DeathCause::Filth,
+        DeathCause::Sadness,
+    ];
+
     pub fn describe(self) -> &'static str {
         match self {
             DeathCause::OldAge => "Old age",

@@ -163,6 +163,8 @@ down.
 | 4 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
 | B         | 📖     | Open or close the Bestiary                                             |
+| H         | 📊     | Open or close the Stats screen (totals, causes of death, recent pets) |
+| O         | ⚙      | Open or close Settings (sound, game speed, background)                 |
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |

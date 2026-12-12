@@ -2,7 +2,7 @@
 
 use crate::art::{hex, text, text_width, Art, DrawOpts, PetSprite, View, VH, VW};
 use crate::journal::Journal;
-use crate::pet::{Form, Species};
+use crate::pet::{DeathCause, Form, Pet, Phase, Species};
 use crate::scenery;
 use macroquad::prelude::*;
 
@@ -220,4 +220,102 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize) {
 
     let more = j.graves.len() > GRAVES_PER_PAGE;
     footer(v, if more { "Up/Down: scroll   G: close" } else { "G: close   B: bestiary" });
+}
+
+/// Lifetime statistics and the most recent pets.
+pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet) {
+    background(v);
+    let white = hex("f0f0f0");
+    let dim = hex("8a8aa0");
+    let gold = hex("f2c94c");
+    let st = j.stats();
+
+    text(v, "STATS", 4.0, 3.0, white);
+    let raised = format!("PETS RAISED: {}", st.raised);
+    text(v, &raised, VW - 4.0 - text_width(&raised), 3.0, dim);
+
+    // Totals.
+    let oldest = j.oldest().map(|g| fmt_lifetime(g.age)).unwrap_or_else(|| "-".into());
+    let rows = [
+        ("TOTAL TIME", fmt_lifetime(st.total_age)),
+        ("AVERAGE LIFE", fmt_lifetime(st.average_age())),
+        ("LONGEST LIFE", oldest),
+        ("SHINIES", format!("{} PETS / {} SPECIES", st.shiny, j.shinies.len())),
+    ];
+    for (i, (k, val)) in rows.iter().enumerate() {
+        let y = 18.0 + i as f32 * 8.0;
+        text(v, k, 4.0, y, dim);
+        text(v, &val.to_uppercase(), 70.0, y, if i == 2 { gold } else { white });
+    }
+
+    // Deaths by cause, as bars.
+    text(v, "CAUSES OF DEATH", 4.0, 54.0, white);
+    let most = st.causes.iter().copied().max().unwrap_or(0).max(1);
+    for (i, c) in DeathCause::ALL.iter().enumerate() {
+        let y = 63.0 + i as f32 * 8.0;
+        let n = st.causes[*c as usize];
+        text(v, &c.describe().to_uppercase(), 4.0, y, dim);
+        let w = (n as f32 / most as f32 * 60.0).round();
+        if n > 0 {
+            v.rect(60.0, y, w.max(1.0), 6.0, hex("5b8bd6"));
+            text(v, &n.to_string(), 64.0 + w, y, white);
+        } else {
+            text(v, "0", 60.0, y, dim);
+        }
+    }
+
+    // Recent history, newest first.
+    text(v, "RECENT", 4.0, 108.0, white);
+    if j.graves.is_empty() {
+        let line = if pet.phase == Phase::Dead { "NONE YET" } else { "NO PET HAS DIED YET" };
+        text(v, line, 4.0, 118.0, dim);
+    }
+    for (row, g) in j.graves.iter().rev().take(2).enumerate() {
+        let y = 120.0 + row as f32 * 18.0;
+        let info = g.species.info();
+        let key = g.form.map(|f| look_key(g.species, f));
+        let sprite = PetSprite { sprite: info.sprite, species: info.sprite, look: key.as_deref(), shiny: g.shiny, cane: false };
+        let opts = DrawOpts { grey: 0.6, eyes_closed: true, ..DrawOpts::default() };
+        art.draw_pet(v, &sprite, 3.0, y - 4.0, 1.0, opts);
+        let line = format!("{} - {} - {}", g.name, fmt_lifetime(g.age), g.cause.map(|c| c.describe()).unwrap_or("?")).to_uppercase();
+        text(v, &line, 22.0, y, if g.shiny { gold } else { white });
+    }
+
+    footer(v, "H: close   G: graveyard");
+}
+
+/// The settings rows: sound, game speed, background.
+pub const SETTING_ROWS: usize = 3;
+
+/// Where the `i`th settings row sits.
+pub fn setting_rect(i: usize) -> Rect {
+    Rect::new(6.0, 22.0 + i as f32 * 26.0, VW - 12.0, 22.0)
+}
+
+pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), selected: usize) {
+    background(v);
+    let white = hex("f0f0f0");
+    let dim = hex("8a8aa0");
+    let gold = hex("f2c94c");
+    text(v, "SETTINGS", 4.0, 3.0, white);
+
+    let rows = [
+        ("SOUND", j.volume.describe().to_string(), "Sound and music, music off, or all sound off"),
+        ("GAME SPEED", j.speed.name().to_string(), "Relaxed 0.5x needs, Hardcore 2x"),
+        ("BACKGROUND", scenery::name(j.scene()).to_string(), "Open the background picker"),
+    ];
+    let mut hover = None;
+    for (i, (label, value, hint)) in rows.iter().enumerate() {
+        let r = setting_rect(i);
+        let over = r.contains(mouse.into());
+        let frame = if i == selected { gold } else if over { dim } else { hex("0d0d14") };
+        v.rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, frame);
+        v.rect(r.x, r.y, r.w, r.h, if over { hex("33334a") } else { hex("23233a") });
+        text(v, label, r.x + 4.0, r.y + 4.0, dim);
+        text(v, &value.to_uppercase(), r.x + 4.0, r.y + 12.0, if i == selected { gold } else { white });
+        if over {
+            hover = Some(*hint);
+        }
+    }
+    footer(v, hover.unwrap_or("O: close   up/down select   enter/click change"));
 }

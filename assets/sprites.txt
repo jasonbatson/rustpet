@@ -261,6 +261,24 @@ oGGoGGo
 oGGGGGo
 mmmmmmm
 
+@ico_stats
+ooooooo
+oBBBBBo
+oBBBGBo
+oBGBGBo
+oBGBGGo
+oGGGGGo
+ooooooo
+
+@ico_gear
+ooooooo
+oGoGoGo
+oGGGGGo
+oGGoGGo
+oGGGGGo
+oGoGoGo
+ooooooo
+
 @ico_scene
 ooooooo
 oBBBBko

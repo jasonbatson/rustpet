@@ -36,8 +36,10 @@ const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
 const BOOK_RECT: Rect = Rect { x: 2.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const GRAVES_RECT: Rect = Rect { x: 15.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 const SCENES_RECT: Rect = Rect { x: 28.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const STATS_RECT: Rect = Rect { x: 41.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const SETTINGS_RECT: Rect = Rect { x: 67.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 /// Music on/off button, beside the journal shortcuts.
-const MUSIC_RECT: Rect = Rect { x: 41.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+const MUSIC_RECT: Rect = Rect { x: 54.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {
@@ -45,6 +47,8 @@ enum Screen {
     Bestiary,
     Graveyard,
     Scenery,
+    Stats,
+    Settings,
 }
 
 fn button_rect(i: usize) -> Rect {
@@ -89,6 +93,8 @@ struct Ui {
     screen: Screen,
     /// First grave shown on the graveyard screen.
     scroll: usize,
+    /// Selected row on the settings screen.
+    setting: usize,
     /// Seconds left to highlight the bestiary icon after a new discovery.
     book_glow: f32,
     /// Seconds left to highlight the backgrounds icon after an unlock.
@@ -221,6 +227,7 @@ async fn main() {
         disguise_t: 5.0,
         screen: Screen::Game,
         scroll: 0,
+        setting: 0,
         book_glow: 0.0,
         scene_glow: 0.0,
         clock: None,
@@ -292,6 +299,16 @@ async fn main() {
             ui.screen = open(Screen::Graveyard, ui.screen);
             ui.scroll = 0;
             clicked = false;
+        } else if is_key_pressed(KeyCode::H) || (clicked && ui.screen == Screen::Game && STATS_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Stats, ui.screen);
+            clicked = false;
+        } else if is_key_pressed(KeyCode::O) || (clicked && ui.screen == Screen::Game && SETTINGS_RECT.contains(mouse.into())) {
+            ui.screen = open(Screen::Settings, ui.screen);
+            clicked = false;
+        } else if ui.screen == Screen::Settings && clicked && (0..screens::SETTING_ROWS).any(|i| screens::setting_rect(i).contains(mouse.into())) {
+            ui.setting = (0..screens::SETTING_ROWS).find(|i| screens::setting_rect(*i).contains(mouse.into())).unwrap_or(0);
+            change_setting(&mut ui, &mut journal);
+            clicked = false;
         } else if is_key_pressed(KeyCode::S) || (clicked && ui.screen == Screen::Game && SCENES_RECT.contains(mouse.into())) {
             ui.screen = open(Screen::Scenery, ui.screen);
             ui.scene_glow = 0.0;
@@ -311,6 +328,17 @@ async fn main() {
         let quit = is_quit_requested() || (is_key_pressed(KeyCode::Escape) && ui.screen == Screen::Game);
         if is_key_pressed(KeyCode::Escape) {
             ui.screen = Screen::Game;
+        }
+        if ui.screen == Screen::Settings {
+            if is_key_pressed(KeyCode::Down) {
+                ui.setting = (ui.setting + 1) % screens::SETTING_ROWS;
+            }
+            if is_key_pressed(KeyCode::Up) {
+                ui.setting = (ui.setting + screens::SETTING_ROWS - 1) % screens::SETTING_ROWS;
+            }
+            if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Right) {
+                change_setting(&mut ui, &mut journal);
+            }
         }
         if ui.screen == Screen::Graveyard {
             let max = journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE);
@@ -382,17 +410,10 @@ async fn main() {
 
         // Game speed and sound.
         if is_key_pressed(KeyCode::T) {
-            journal.speed = journal.speed.next();
-            journal.save();
-            ui.say(format!("Speed: {}", journal.speed.name()));
-            ui.audio.play(Sfx::Click);
+            cycle_speed(&mut ui, &mut journal);
         }
         if is_key_pressed(KeyCode::V) {
-            journal.volume = journal.volume.next();
-            journal.save();
-            ui.audio.set_volume(journal.volume);
-            ui.say(journal.volume.describe());
-            ui.audio.play(Sfx::Click);
+            cycle_volume(&mut ui, &mut journal);
         }
         let speed = journal.speed;
         if speed == Speed::Debug {
@@ -490,9 +511,35 @@ async fn main() {
             Screen::Game => draw(&view, &ui, &pet, journal.scene(), mouse),
             Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32),
             Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse),
+            Screen::Settings => screens::draw_settings(&view, &journal, mouse, ui.setting),
+            Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet),
             Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll),
         }
         next_frame().await;
+    }
+}
+
+fn cycle_speed(ui: &mut Ui, journal: &mut Journal) {
+    journal.speed = journal.speed.next();
+    journal.save();
+    ui.say(format!("Speed: {}", journal.speed.name()));
+    ui.audio.play(Sfx::Click);
+}
+
+fn cycle_volume(ui: &mut Ui, journal: &mut Journal) {
+    journal.volume = journal.volume.next();
+    journal.save();
+    ui.audio.set_volume(journal.volume);
+    ui.say(journal.volume.describe());
+    ui.audio.play(Sfx::Click);
+}
+
+/// Change the selected row on the settings screen.
+fn change_setting(ui: &mut Ui, journal: &mut Journal) {
+    match ui.setting {
+        0 => cycle_volume(ui, journal),
+        1 => cycle_speed(ui, journal),
+        _ => ui.screen = Screen::Scenery,
     }
 }
 
@@ -881,7 +928,9 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         (BOOK_RECT, "ico_book", ui.book_glow > 0.0),
         (GRAVES_RECT, "ico_grave", false),
         (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
+        (STATS_RECT, "ico_stats", false),
         (MUSIC_RECT, "ico_music", false),
+        (SETTINGS_RECT, "ico_gear", false),
     ];
     for (r, icon, glow) in icons {
         let hover = r.contains(mouse.into());
@@ -908,7 +957,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
             Speed::Hardcore => hex("e0504a"),
             _ => hex("f2c94c"),
         };
-        let x = MUSIC_RECT.x + MUSIC_RECT.w + 2.0;
+        let x = SETTINGS_RECT.x + SETTINGS_RECT.w + 2.0;
         v.rect(x, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
         v.rect(x + 1.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
         text(v, &label, x + 2.0, PLAY_Y + 5.0, col);
