@@ -2,10 +2,10 @@ mod art;
 mod pet;
 mod save;
 
-use art::{hex, text, text_centered, Art, DrawOpts, View, VW};
+use art::{hex, text, text_centered, Art, DrawOpts, PetSprite, View, VW};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
-use pet::{Event, Pet, Phase, Reaction};
+use pet::{Event, Pet, Phase, Reaction, Stage};
 use std::f32::consts::PI;
 
 // Layout, in virtual pixels.
@@ -54,6 +54,9 @@ struct Ui {
     pat_cooldown: f32,
     particles: Vec<Particle>,
     save_timer: f32,
+    /// Mimics sometimes pretend to be an ordinary chest.
+    disguised: bool,
+    disguise_t: f32,
 }
 
 impl Ui {
@@ -62,12 +65,27 @@ impl Ui {
         self.msg_t = 4.0;
     }
 
+    /// Drop a mimic's disguise for a while.
+    fn reveal(&mut self) {
+        self.disguised = false;
+        self.disguise_t = gen_range(8.0, 14.0);
+    }
+
+    fn burst(&mut self, sprite: &'static str, n: usize) {
+        for _ in 0..n {
+            let a = gen_range(0.0, PI * 2.0);
+            let sp = gen_range(15.0, 35.0);
+            self.spawn(sprite, self.pet_x - 2.0, GROUND_Y - 26.0, a.cos() * sp, a.sin() * sp, gen_range(0.6, 1.2));
+        }
+    }
+
     fn spawn(&mut self, sprite: &'static str, x: f32, y: f32, vx: f32, vy: f32, life: f32) {
         self.particles.push(Particle { sprite, x, y, vx, vy, life });
     }
 
     fn react(&mut self, (msg, r): (String, Reaction)) {
         self.say(msg);
+        self.reveal();
         let (x, y) = (self.pet_x, GROUND_Y - 40.0);
         match r {
             Reaction::Ate | Reaction::Played | Reaction::Cleaned | Reaction::Cured | Reaction::Refused => {
@@ -134,12 +152,14 @@ async fn main() {
         pat_cooldown: 0.0,
         particles: Vec::new(),
         save_timer: 0.0,
+        disguised: false,
+        disguise_t: 5.0,
     };
 
     let mut pet = match save::load() {
         Ok((p, away)) => {
             if p.phase == Phase::Dead {
-                ui.say("Sadly, your pet passed on...");
+                ui.say("Your pet passed on while you were away...");
             } else if away >= 60 {
                 ui.say(format!("Welcome back! Away {}h {}m", away / 3600, away / 60 % 60));
             } else {
@@ -207,6 +227,10 @@ async fn main() {
                     pet.tap_egg();
                     ui.egg_shake = 0.4;
                 }
+                Phase::Alive if ui.disguised && !pet.asleep => {
+                    ui.say("Surprise! It was a mimic!");
+                    ui.reveal();
+                }
                 Phase::Alive if !pet.asleep && ui.pat_cooldown <= 0.0 => {
                     pet.happy = (pet.happy + 2.0).min(100.0);
                     ui.pat_cooldown = 1.5;
@@ -222,15 +246,31 @@ async fn main() {
             match e {
                 Event::Hatched => {
                     ui.flash = 1.0;
-                    ui.say(format!("It's a {}! Meet {}!", pet.info().name, pet.name));
+                    if pet.shiny {
+                        ui.say(format!("A SHINY {}! Meet {}!", pet.info().name, pet.name));
+                        ui.burst("sparkle", 16);
+                    } else {
+                        ui.say(format!("It's a {}! Meet {}!", pet.info().name, pet.name));
+                    }
                 }
-                Event::GrewUp => ui.say(format!("{} grew up!", pet.name)),
+                Event::BecameTeen => ui.say(format!("{} is a teen now!", pet.name)),
+                Event::Evolved => {
+                    ui.flash = 1.0;
+                    ui.burst("sparkle", 12);
+                    ui.say(format!("{} became a {}!", pet.name, pet.title()));
+                }
+                Event::BecameElder => ui.say(format!("{} is getting old...", pet.name)),
+                Event::Prank => ui.say(format!("Crash! {} broke something.", pet.name)),
                 Event::Pooped => ui.say("Uh oh... a stinky surprise."),
                 Event::GotSick => ui.say(format!("{} is sick! Give meds.", pet.name)),
                 Event::FellAsleep => ui.say("Zzz..."),
                 Event::WokeUp => ui.say(format!("{} woke up!", pet.name)),
                 Event::Died => {
-                    ui.say(format!("{} has passed on...", pet.name));
+                    if pet.old_age {
+                        ui.say(format!("{} lived a long, full life.", pet.name));
+                    } else {
+                        ui.say(format!("{} has passed on...", pet.name));
+                    }
                     pet.save();
                 }
             }
@@ -278,8 +318,28 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         }
     }
 
+    let alive = pet.phase == Phase::Alive;
+    let stationary = alive && pet.info().stationary;
+
+    // Mimics flip between showing themselves and hiding as a chest.
+    if stationary && !pet.asleep && ui.anim.is_none() {
+        ui.disguise_t -= dt;
+        if ui.disguise_t <= 0.0 {
+            if ui.disguised {
+                ui.reveal();
+            } else {
+                ui.disguised = true;
+                ui.disguise_t = gen_range(5.0, 10.0);
+            }
+        }
+    } else if !stationary {
+        ui.disguised = false;
+    }
+
     // Idle wandering.
-    if pet.phase == Phase::Alive && !pet.asleep && ui.anim.is_none() {
+    if stationary {
+        ui.pet_x = VW / 2.0;
+    } else if alive && !pet.asleep && ui.anim.is_none() {
         if ui.walk_pause > 0.0 {
             ui.walk_pause -= dt;
         } else if (ui.target_x - ui.pet_x).abs() < 1.0 {
@@ -288,16 +348,27 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         } else {
             let dir = (ui.target_x - ui.pet_x).signum();
             ui.face_left = dir < 0.0;
-            ui.pet_x += dir * 14.0 * dt;
+            let speed = if pet.stage() == Stage::Elder { 6.0 } else { 14.0 };
+            ui.pet_x += dir * speed * dt;
         }
     } else if pet.phase != Phase::Alive {
         ui.pet_x = VW / 2.0;
         ui.target_x = VW / 2.0;
     }
 
-    // Ambient emotes.
-    if pet.phase == Phase::Alive && pet.asleep && (t * 1.2).fract() < dt * 1.2 {
+    // Ambient effects.
+    let every = |secs: f32| (t / secs).fract() < dt / secs;
+    if alive && pet.asleep && every(0.83) {
         ui.spawn("zz", ui.pet_x + 10.0, GROUND_Y - 36.0, 6.0, -8.0, 2.5);
+    }
+    if alive && pet.shiny && !ui.disguised && every(0.7) {
+        let (x, y) = (ui.pet_x + gen_range(-24.0, 20.0), GROUND_Y - gen_range(8.0, 48.0));
+        ui.spawn("sparkle", x, y, 0.0, -4.0, 0.6);
+    }
+    let spores = pet.look_key().and_then(|k| ui.art.look(&k)).is_some_and(|l| l.spores);
+    if alive && (spores || (pet.info().night_growth && !pet.lights_on)) && every(0.5) {
+        let x = ui.pet_x + gen_range(-18.0, 16.0);
+        ui.spawn("spore", x, GROUND_Y - 44.0, gen_range(-4.0, 4.0), gen_range(-10.0, -4.0), 2.0);
     }
 
     for p in ui.particles.iter_mut() {
@@ -306,6 +377,16 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         p.life -= dt;
     }
     ui.particles.retain(|p| p.life > 0.0 && p.y > PLAY_Y);
+}
+
+/// Compact age: minutes, then hours, then days.
+fn fmt_age(secs: f64) -> String {
+    let m = (secs / 60.0) as u64;
+    match m {
+        0..60 => format!("{m}m"),
+        60..1440 => format!("{}h", m / 60),
+        _ => format!("{}d", m / 1440),
+    }
 }
 
 fn bar_color(v: f32) -> Color {
@@ -335,15 +416,13 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
             text(v, "WHAT MONSTER WILL IT BE?", 4.0, 34.0, dim);
         }
         _ => {
-            let info = pet.info();
-            text(v, &format!("{} THE {}", pet.name, info.name), 4.0, 3.0, white);
-            let age = pet.age as u64;
+            let star = if pet.shiny { "*" } else { "" };
+            let title = format!("{} THE {}{}", pet.name, pet.title(), star);
+            text(v, &title, 4.0, 3.0, if pet.shiny { hex("f2c94c") } else { white });
             let stage = if pet.phase == Phase::Dead {
                 "RIP".to_string()
-            } else if pet.is_adult() {
-                format!("ADULT {}M", age / 60)
             } else {
-                format!("BABY {}M", age / 60)
+                format!("{} {}", pet.stage().name(), fmt_age(pet.age)).to_uppercase()
             };
             text(v, &stage, VW - 4.0 - art::text_width(&stage), 3.0, dim);
             let stats = [
@@ -356,6 +435,10 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
             for (i, (label, val)) in stats.iter().enumerate() {
                 let y = 12.0 + i as f32 * 7.0;
                 text(v, label, 4.0, y, dim);
+                if i == 0 && !pet.info().eats {
+                    text(v, "NOT NEEDED", 31.0, y, hex("5a5a70"));
+                    continue;
+                }
                 v.rect(30.0, y, 126.0, 5.0, hex("0d0d14"));
                 let w = (124.0 * val / 100.0).round();
                 if w > 0.0 {
@@ -391,10 +474,15 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
     // Poops, lined up from the right.
     for i in 0..pet.poops {
         let x = VW - 14.0 - i as f32 * 11.0;
-        art.draw(v, "poop", "common", x, GROUND_Y - 6.0, 1.0, DrawOpts::default());
+        art.draw(v, "poop", &["common"], x, GROUND_Y - 6.0, 1.0, DrawOpts::default());
         if (t * 3.0 + i as f32).sin() > 0.0 {
             v.rect(x + 2.0 + (t * 4.0 + i as f32).sin().round(), GROUND_Y - 11.0, 1.0, 2.0, hex("8a7a5a"));
         }
+    }
+
+    // Things an imp knocked over, lined up from the left.
+    for i in 0..pet.messes {
+        art.draw(v, "shards", &["common"], 6.0 + i as f32 * 12.0, GROUND_Y - 3.0, 1.0, DrawOpts::default());
     }
 
     let cx = ui.pet_x.round();
@@ -410,17 +498,18 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
                 0.0
             };
             let x = cx - 24.0 + shake;
-            art.draw(v, "egg", "common", x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+            art.draw(v, "egg", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
             if near {
-                art.draw(v, "crack", "common", x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+                art.draw(v, "crack", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
             }
         }
         Phase::Dead => {
-            art.draw(v, "grave", "common", cx - 24.0, GROUND_Y - 44.0, 3.0, DrawOpts::default());
+            art.draw(v, "grave", &["common"], cx - 24.0, GROUND_Y - 44.0, 3.0, DrawOpts::default());
         }
         Phase::Alive => {
             let info = pet.info();
-            let scale = if pet.is_adult() { 3.0 } else { 2.0 };
+            let stage = pet.stage();
+            let scale = if stage == Stage::Baby { 2.0 } else { 3.0 };
             let size = 16.0 * scale;
             let mut dy = 0.0;
             let mut flip = ui.face_left;
@@ -435,12 +524,36 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
                 _ if !pet.asleep => dy = if (t * 2.5).sin() > 0.0 { -1.0 } else { 0.0 },
                 _ => {}
             }
+            let hidden = info.stationary && (pet.asleep || ui.disguised);
+            if hidden {
+                dy = 0.0;
+            }
             let opts = DrawOpts {
                 flip,
                 eyes_closed: pet.asleep || ui.next_blink < 0.0,
                 solid: if ui.flash > 0.5 { Some(WHITE) } else { None },
+                grey: if stage == Stage::Elder { 0.35 } else { 0.0 },
             };
-            art.draw(v, info.sprite, info.sprite, cx - size / 2.0, GROUND_Y - size + dy, scale, opts);
+            let look_key = pet.look_key();
+            let sprite = PetSprite {
+                sprite: if hidden { "mimic_closed" } else { info.sprite },
+                species: info.sprite,
+                look: look_key.as_deref(),
+                shiny: pet.shiny,
+                cane: stage == Stage::Elder,
+            };
+            let (px, py) = (cx - size / 2.0, GROUND_Y - size + dy);
+            art.draw_pet(v, &sprite, px, py, scale, opts);
+
+            // Neglected forms attract flies.
+            if look_key.and_then(|k| art.look(&k)).is_some_and(|l| l.flies) {
+                for k in 0..2 {
+                    let a = t * 5.0 + k as f32 * PI;
+                    let fx = cx + a.cos() * size * 0.4;
+                    let fy = py + 2.0 + (t * 7.0 + k as f32).sin() * 3.0;
+                    art.draw(v, "fly", &["common"], fx, fy, 1.0, DrawOpts::default());
+                }
+            }
 
             // Food being eaten next to the pet.
             if let Some((Reaction::Ate, el)) = anim {
@@ -448,17 +561,17 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
                 if bites < 4 {
                     let s = if bites < 2 { 2.0 } else { 1.0 };
                     let fx = cx + if ui.face_left { -size / 2.0 - 8.0 * s } else { size / 2.0 };
-                    art.draw(v, "meat", "common", fx, GROUND_Y - 8.0 * s - 2.0, s, DrawOpts::default());
+                    art.draw(v, "meat", &["common"], fx, GROUND_Y - 8.0 * s - 2.0, s, DrawOpts::default());
                 }
             }
 
             // Thought bubble showing the most urgent need.
-            if ui.anim.is_none() && !pet.asleep {
+            if ui.anim.is_none() && !pet.asleep && !hidden {
                 let need = if pet.sick {
                     Some("skull")
                 } else if pet.hunger < 25.0 {
                     Some("meat")
-                } else if pet.poops > 0 || pet.hygiene < 25.0 {
+                } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
                     Some("poop")
                 } else if pet.happy < 25.0 || pet.energy < 20.0 {
                     Some("sweat")
@@ -473,7 +586,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
                         v.rect(bx, by, 10.0, 10.0, WHITE);
                         v.rect(bx - 3.0, by + 10.0, 2.0, 2.0, WHITE);
                         let (w, h) = art.size(icon);
-                        art.draw(v, icon, "common", bx + ((10.0 - w) / 2.0).floor(), by + ((10.0 - h) / 2.0).floor(), 1.0, DrawOpts::default());
+                        art.draw(v, icon, &["common"], bx + ((10.0 - w) / 2.0).floor(), by + ((10.0 - h) / 2.0).floor(), 1.0, DrawOpts::default());
                     }
                 }
             }
@@ -484,7 +597,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
         if p.sprite == "crumb" {
             v.rect(p.x, p.y, 1.0, 1.0, hex("a8692e"));
         } else {
-            art.draw(v, p.sprite, "common", p.x, p.y, 1.0, DrawOpts::default());
+            art.draw(v, p.sprite, &["common"], p.x, p.y, 1.0, DrawOpts::default());
         }
     }
 
@@ -515,8 +628,15 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
     } else if ui.msg_t > 0.0 {
         ui.msg.to_uppercase()
     } else if pet.phase == Phase::Alive {
+        // Cycle through facts about the pet.
         let info = pet.info();
-        format!("{} - {}", info.blurb, pet.species.rarity()).to_uppercase()
+        let shiny = if pet.shiny { "Shiny " } else { "" };
+        let facts = [
+            info.blurb.to_string(),
+            pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
+            format!("{}{} {}", shiny, pet.species.rarity(), info.name),
+        ];
+        facts[(t / 4.0) as usize % facts.len()].to_uppercase()
     } else {
         String::new()
     };
@@ -530,7 +650,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, mouse: (f32, f32)) {
         v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { hex("4a4a66") } else { hex("33334a") });
         v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
-        art.draw(v, icon, "common", r.x + 7.0, r.y + 4.0, 2.0, DrawOpts::default());
+        art.draw(v, icon, &["common"], r.x + 7.0, r.y + 4.0, 2.0, DrawOpts::default());
         if lit {
             // Bulb is off: grey it out.
             v.rect(r.x + 7.0, r.y + 4.0, 16.0, 12.0, Color::new(0.1, 0.1, 0.2, 0.6));

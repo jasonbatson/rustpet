@@ -18,46 +18,115 @@ monster hatches, and keep it fed, happy, clean and healthy.
 
 ## The monsters
 
-Every egg hatches into one of five monsters, picked at random. Each species has
+Every egg hatches into one of ten monsters, picked at random. Each species has
 its own look, a pool of names, and a temperament that changes how fast its needs
-drop.
+drop. A few have special rules of their own.
 
-| Monster | Hatch chance | Rarity   | Temperament             |
-|---------|--------------|----------|-------------------------|
-| Goblin  | 30%          | Common   | Gets bored fast         |
-| Slime   | 30%          | Common   | Stays squeaky clean     |
-| Kobold  | 20%          | Uncommon | Hyper but tires out     |
-| Orc     | 12%          | Rare     | Tough but always hungry |
-| Troll   | 8%           | Rare     | Heals fast, eats lots   |
+| Monster     | Hatch chance | Rarity    | Temperament               |
+|-------------|--------------|-----------|---------------------------|
+| Goblin      | 21%          | Common    | Gets bored fast           |
+| Slime       | 21%          | Common    | Stays squeaky clean       |
+| Kobold      | 14%          | Uncommon  | Hyper but tires out       |
+| Orc         | 9%           | Uncommon  | Tough but always hungry   |
+| Skeleton    | 9%           | Uncommon  | Never eats, gets dusty    |
+| Imp         | 9%           | Uncommon  | Knocks things over        |
+| Myconid     | 7%           | Rare      | Grows faster in the dark  |
+| Troll       | 6%           | Rare      | Heals fast, eats lots     |
+| Mimic       | 3%           | Very rare | Pretends to be a chest    |
+| Baby Dragon | 1%           | Legendary | Huge appetite, never sick |
+
+Each monster can grow into one of three adult forms depending on how you raise
+it (see [Growing up](#growing-up)).
 
 ### Goblin
 A scrawny green imp with huge pointed ears and a toothy grin, dressed in a
 ragged loincloth. Goblins need to play **40% more often** than other monsters;
 leave one alone and its Fun bar empties quickly.
+*Forms: Goblin Chieftain (crown and cape) · Gremlin (eyepatch, flies) · Goblin Shaman (staff, flower crown)*
 *Names: Snik, Grib, Nogg, Zit, Skabb, Wort*
 
 ### Slime
 A wobbly blue blob with a cheerful face. Slimes get dirty at **half** the normal
 rate and eat and tire slightly slower, which makes them the easiest monster for
 a first pet.
+*Forms: Royal Slime (purple, crowned) · Sludge (murky brown) · Bouncy Slime (pink, flower crown)*
 *Names: Gloop, Blorb, Jiggle, Oozy, Squish, Plip*
 
 ### Kobold
 A small red-orange lizard with horns, a long snout and a tail. Kobolds rarely
 get bored, but their Energy drains **40% faster**, so they need more naps.
+*Forms: Dragonkin (deep red, wings) · Tunnel Rat (dusty brown, eyepatch) · Kobold Trickster (golden, jester hat)*
 *Names: Yip, Skree, Kip, Tazzle, Rikket, Mik*
 
 ### Orc
 An olive-skinned brute with red eyes, tusks and a black topknot. Orcs get
 hungry **40% faster** and get dirty sooner, but they have plenty of stamina and
 recover health 30% faster.
+*Forms: Orc Warlord (cape and axe) · Orc Brute (eyepatch, flies) · Orc Berserker (horned helm and axe)*
 *Names: Grukk, Mog, Thrak, Uzga, Borg, Durz*
+
+### Skeleton
+A rattling pile of bones with glowing red eyes. Skeletons **never need food**:
+the Food meter is switched off, Feed does nothing, and there's no poop. They do
+get dusty **twice** as fast, so keep the Clean button handy.
+*Forms: Skeleton Knight (helmet and shield) · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie)*
+*Names: Rattle, Bonz, Clack, Femur, Skully, Tibby*
+
+### Imp
+A little red devil with horns, bat wings and a forked tail. Imps get bored a bit
+faster, and every few minutes one will **knock something over**. The broken
+pottery makes the pet dirty like poop does, until you Clean it up. The imp
+enjoys the chaos, though.
+*Forms: Imp Lord (crown and cape) · Wretch (grey, flies) · Jester Imp (jester hat)*
+*Names: Pyx, Nib, Smudge, Cinder, Fizz, Tik*
+
+### Myconid
+A walking mushroom with a spotted red cap. Myconids eat a little less, and
+**grow up twice as fast while the lights are off**, releasing spores into the
+night air.
+*Forms: Myconid Sage (blue cap, beard and staff) · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores)*
+*Names: Spore, Morel, Puff, Truffle, Chanty, Shroom*
 
 ### Troll
 A hulking blue-grey creature with mossy hair and a huge nose. Trolls eat a lot
 and get filthy fast, but they heal at **twice** the normal rate, so they can
 shrug off the occasional mistake.
+*Forms: Mountain Troll (stone grey, club) · Bog Troll (swampy, flies) · Forest Troll (leafy green, flower crown)*
 *Names: Bonk, Ugg, Moss, Lunk, Krag, Gronk*
+
+### Mimic
+A treasure chest with a mouthful of teeth. Mimics stay in one spot and
+**every so often disguise themselves** as an ordinary chest. Clicking or caring
+for one makes it drop the act. They eat and tire slowly but get bored easily.
+*Forms: Treasure Mimic (gold trim, pile of coins) · Rusty Mimic (rotten wood, flies) · Gift Mimic (wrapped like a present)*
+*Names: Chompy, Lid, Hinge, Loot, Snapper, Coffer*
+
+### Baby Dragon
+The legendary hatch: a purple dragon with stubby wings. Dragons **never get
+sick**, and heal 50% faster, but they're hungry and bored far more often than
+anything else.
+*Forms: Gold Dragon (golden, crowned) · Shadow Dragon (black with red eyes, bat wings) · Sky Dragon (pale blue, feathered wings)*
+*Names: Ember, Scorch, Azure, Talon, Vyrm, Cinder*
+
+### Shiny monsters
+About **1 in 50** eggs hatches a *shiny*: the same monster in rare alternate
+colours (a golden Goblin, a pink Troll, a green Dragon...). Shinies sparkle,
+and their name shows in gold with a star. Shiny colours carry over into every
+form they grow into.
+
+### Personality traits
+Each pet also hatches with one of four traits, on top of its species'
+temperament, so two Goblins can behave quite differently:
+
+| Trait   | Effect                                                         |
+|---------|----------------------------------------------------------------|
+| Glutton | Gets hungry 30% faster, but meals fill it more and cheer it up |
+| Lazy    | Tires 30% faster and playing costs more Energy, but bores slowly |
+| Playful | Gets bored 30% faster, but playing is worth more Fun           |
+| Neat    | Gets dirty more slowly, but poop and mess make it unhappy      |
+
+The message bar under the play area cycles through the pet's temperament,
+trait and rarity.
 
 ## Gameplay loop
 
@@ -88,15 +157,15 @@ down.
 |-----------|--------|------------------------------------------------------------------------|
 | 1 / F     | Feed   | +30 Food. Refused if it's already full. A poop follows a few minutes later |
 | 2 / P     | Play   | +25 Fun, costs some Energy, Food and Clean. Needs Energy and good health |
-| 3 / C     | Clean  | Removes all poop and restores Clean to full                            |
+| 3 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
 | 4 / L     | Light  | Toggles the lights. A tired pet only falls asleep in the dark          |
 | 5 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
 | Esc       |        | Save and quit                                                          |
 
 When your pet needs something, a **thought bubble** pops up over its head,
-showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty),
-or a sweat drop (sad or tired).
+showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
+or messy surroundings), or a sweat drop (sad or tired).
 
 ### 4. Day and night
 When Energy falls below 20, turn the lights off and your pet will curl up and
@@ -115,11 +184,34 @@ can't feed or play with a sleeping pet.
   none of them apply, health recovers.
 
 ### 6. Grow up
-After 15 minutes your baby grows into a full-size adult.
+Your pet goes through four life stages:
+
+| Stage | When                     | What changes                                      |
+|-------|--------------------------|---------------------------------------------------|
+| Baby  | Hatching                 | Small                                             |
+| Teen  | After 10 minutes         | Full size                                         |
+| Adult | After 30 minutes         | Evolves into one of three forms (see below)       |
+| Elder | After 3 days of age      | Greying, walks with a cane, moves slowly, tires faster |
+
+Stage timing goes by growth, which normally matches age. Myconids grow twice as
+fast in the dark.
+
+**Evolution.** While your pet is growing up, the game quietly keeps track of
+how it's treated. When it becomes an adult, it evolves into one of three
+forms:
+
+- **Neglected form** if it spent more than a fifth of its childhood with Food,
+  Fun or Clean in the red, sick, or next to two or more piles of poop or mess.
+- Otherwise, the **playful form** if you played with it 8 or more times.
+- Otherwise, the **good form**.
+
+The screen flashes, sparkles fly, and your pet takes its new name and look.
 
 ### 7. Goodbye, and a new egg
-If Health reaches zero, your monster passes on and leaves a gravestone. Press
-any button and a new egg appears, maybe holding a different monster.
+If Health reaches zero, your monster passes on and leaves a gravestone. Even
+with perfect care, every pet dies of **old age** at some point between 5 and 7
+days old. Press any button and a new egg appears, maybe holding a different
+monster.
 
 ## Saving and time away
 
@@ -135,7 +227,22 @@ overwriting it. See `src/save.rs` for how to change the save format safely.
 
 ## Modding the art
 
-All sprites are plain-text pixel grids in `assets/sprites.txt`, compiled into
-the binary. Each letter stands for a color in that monster's palette (`!pal`
-lines), and `.` is transparent. To add a new monster, draw a 16×16 grid, give it
-a palette, and add an entry to `Species` in `src/pet.rs`.
+All art lives in `assets/sprites.txt` as plain text and is compiled into the
+binary:
+
+- **Sprites** (`@name` followed by rows) are pixel grids. Each letter is a
+  colour, and `.` is transparent.
+- **Palettes** (`!pal`) map letters to colours. Colours are looked up through a
+  chain (shiny palette, then form palette, then species palette, then
+  `common`), so a form or shiny palette only lists the colours it changes.
+- **Anchors** (`!anchor`) mark each species' head, neck, hand, back, eye and
+  side, so the same crown or cape fits every monster.
+- **Accessories** (`!acc`) say which anchor an accessory attaches to and
+  whether it's drawn behind the body.
+- **Looks** (`!look`) define each adult form: a palette, a list of
+  accessories, and optional `flies` or `spores`.
+
+To add a new monster: draw a 16×16 sprite, give it a palette and anchors, add
+three `!look` lines and a shiny palette, and add an entry to `Species` in
+`src/pet.rs`. A test checks that every look refers to sprites, palettes and
+anchors that exist.

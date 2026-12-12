@@ -16,14 +16,19 @@
 //! Version history:
 //! - 0: first release, no `"version"` field.
 //! - 1: adds the `"version"` field. No other changes.
+//! - 2: life stages, evolution, traits, shiny pets and new species. New fields
+//!   with defaults: `lifespan`, `shiny`, `form`, `neglect`, `plays`,
+//!   `messes`, `old_age`. Migrated: `growth` starts at the pet's `age`, and
+//!   hatched pets get a random `personality`. Pets already old enough evolve
+//!   on their first tick.
 
-use crate::pet::{now_secs, Pet, MAX_OFFLINE};
+use crate::pet::{now_secs, Pet, Trait, MAX_OFFLINE};
 use serde_json::Value;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// The save format version this build writes.
-pub const SAVE_VERSION: u32 = 1;
+pub const SAVE_VERSION: u32 = 2;
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -66,8 +71,17 @@ fn migrate(mut v: Value, from: u32) -> Result<Value, LoadError> {
         match version {
             // 0 -> 1: only the version field was added.
             0 => {}
+            // 1 -> 2: growth is tracked separately from age, and pets have traits.
+            1 => {
+                let age = obj.get("age").cloned().unwrap_or(Value::from(0.0));
+                obj.insert("growth".into(), age);
+                if obj.get("phase").and_then(Value::as_str) != Some("Egg") {
+                    let t = serde_json::to_value(Trait::random()).expect("trait serializes");
+                    obj.insert("personality".into(), t);
+                }
+            }
             // Add future steps here, e.g.
-            // 1 => { obj.insert("weight".into(), Value::from(50)); }
+            // 2 => { obj.insert("weight".into(), Value::from(50)); }
             _ => unreachable!("missing migration from save version {version}"),
         }
     }
@@ -169,6 +183,34 @@ mod tests {
     }
 
     #[test]
+    fn migrates_version_1_to_2() {
+        let v1 = V0_SAVE.replacen('{', r#"{"version": 1,"#, 1);
+        let pet = parse(v1.as_bytes()).unwrap();
+        assert_eq!(pet.version, SAVE_VERSION);
+        assert_eq!(pet.growth, 1500.0);
+        assert!(pet.personality.is_some());
+        assert_eq!(pet.form, None);
+        assert_eq!(pet.messes, 0);
+        assert!(!pet.shiny);
+    }
+
+    #[test]
+    fn old_adult_evolves_after_migration() {
+        let old = V0_SAVE.replace(r#""age": 1500.0"#, r#""age": 5000.0"#);
+        let mut pet = parse(old.as_bytes()).unwrap();
+        let mut ev = Vec::new();
+        pet.tick(1.0, &mut ev);
+        assert_eq!(pet.form, Some(crate::pet::Form::Good));
+        assert_eq!(pet.title(), "Orc Warlord");
+    }
+
+    #[test]
+    fn egg_gets_no_trait_on_migration() {
+        let pet = parse(br#"{"version": 1, "phase": "Egg", "egg_left": 5.0}"#).unwrap();
+        assert_eq!(pet.personality, None);
+    }
+
+    #[test]
     fn round_trip() {
         let mut pet = parse(V0_SAVE.as_bytes()).unwrap();
         pet.version = SAVE_VERSION;
@@ -199,6 +241,6 @@ mod tests {
         assert!(matches!(parse(b"not json"), Err(LoadError::Corrupt(_))));
         assert!(matches!(parse(b"[1, 2]"), Err(LoadError::Corrupt(_))));
         assert!(matches!(parse(br#"{"version": "one"}"#), Err(LoadError::Corrupt(_))));
-        assert!(matches!(parse(br#"{"species": "Dragon"}"#), Err(LoadError::Corrupt(_))));
+        assert!(matches!(parse(br#"{"species": "Wyvern"}"#), Err(LoadError::Corrupt(_))));
     }
 }

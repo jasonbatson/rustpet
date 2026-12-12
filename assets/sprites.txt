@@ -1,9 +1,10 @@
 # RustPet sprite sheet.
 # "@name" starts a sprite; rows follow. '.' is transparent.
 # "!pal name" lines define a palette: pairs of <char> <hex rgb>.
-# Species sprites use the species palette; everything else uses "common".
+# Colours are looked up through a chain of palettes: shiny -> form -> species
+# -> "common", so a form or shiny palette only lists the colours it changes.
 
-!pal common o 1b1b24 w f4f4f4 e 1b1b24 x 6b5a48 y e8dcc0 z c9b48f p 7a4a22 P a8692e r d04040 R ff7a7a g 8a8a99 G c6c6d2 b 4a7bd0 B 9ec3ff k f2c94c K fff2a8 n 5a3a1a m 3e9e4a
+!pal common o 1b1b24 w f4f4f4 e 1b1b24 x 6b5a48 y e8dcc0 z c9b48f p 7a4a22 P a8692e r d04040 R ff7a7a g 8a8a99 G c6c6d2 b 4a7bd0 B 9ec3ff k f2c94c K fff2a8 n 5a3a1a m 3e9e4a v 7a3ab0 V b070e0 h 2a2a3a H 4a4a5e q e060a0 Q ffa0d0 f 2e7d32 F 7cc47a i 8a94a0 I dfe6ee u c0602a U f0a070
 
 !pal goblin o 1a2a12 s 6cbf45 d 3f8a2a l a6e07a w f4f4e8 e 1a1a1a m 5a1820 t f4f0d0 c 8a5a2b C 5e3b1a a 3b3b3b
 !pal orc o 1c2214 s 7a8f4a d 4f6130 l a3b56d w f0e8d8 e 8a1010 m 3a1010 t f2ead0 c 6a6a72 C 3e3e46 a 202020
@@ -261,3 +262,434 @@ oRRRwwwo
 .oRRwwo.
 ..oooo..
 ........
+
+# ================================================================ new species
+
+!pal skeleton o 1a1a22 s e8e4d4 d b0aa98 l ffffff w 1a1a22 e ff4040 m 1a1a22 t ffffff c b0aa98 C 7a7468 a 5a5a66
+!pal imp o 220a14 s c8383c d 8a1e26 l f07068 w ffe070 e 1a0a0a m 4a0a10 t fff0e0 c 6a2a7a C 401850 a e8d8b0
+!pal myconid o 2a1414 s eadcc0 d c0aa88 l fff4e0 w 1a1a1a e 1a1a1a m 6a3a2a t ffffff c d04040 C 8a2424 a fff4e0
+!pal mimic o 1e120a s 9a6430 d 6a4018 l c08a48 w fff2a0 e 1a0a0a m d04060 t fff8e8 c 4a1020 C 2a0810 a d0a040
+!pal dragon o 160e2a s 7a62d8 d 4a3a9a l a898f4 w ffffff e 1a1a1a m 4a1020 t fff8e8 c f0d890 C 9a5ad0 a f0e0c0
+
+@skeleton
+................
+................
+.....oooooo.....
+....osllsssso...
+...oslsssssddo..
+...osswwswwsdo..
+...osswesweddo..
+...ossssosssdo..
+....osmtmtmdo...
+.....oooooo.....
+....oo.ss.oo....
+...osoossoosso..
+...o.ooddoo..o..
+.....oossoo.....
+.....os..so.....
+....ooo..ooo....
+
+@imp
+................
+..a..........a..
+..aa.oooooo.aa..
+...aossssssao...
+...oslssssssdo..
+cc.osswwswwsdo.c
+cCcosswesweddocC
+cCcosssssssddocC
+.cc.osmtmtmdo.cc
+....ossssssdo...
+...oossssssdoo..
+..osoosssddoo.so
+.....ossdddo..so
+.....ososo.o..o.
+....oos..oso....
+....ooo...ooo...
+
+@myconid
+................
+.....oooooo.....
+...oocccaccoo...
+..occaccccccaco.
+.ocacccccacccCo.
+.occcccaccccCCo.
+.oCCcccccccCCCo.
+..oooooooooooo..
+....osssssso....
+...oswwsswwdo...
+...oswessweddo..
+...ossssmsssdo..
+...osssssssddo..
+....ossssssdo...
+....osdo.osdo...
+....oooo.oooo...
+
+@mimic
+................
+..oooooooooooo..
+.olllllllllllso.
+.osssssssssssdo.
+.oawwesswessaao.
+.otmtmtmtmtmtmo.
+..ommmmmmmmmmo..
+..occcmmmmcccco.
+..otmtmtmtmtmto.
+.oaaaaaaaaaaaao.
+.osssssskssssdo.
+.osssssssssssdo.
+.oaaaaaaaaaaaao.
+.osssssssssssdo.
+.oddddddddddddo.
+..oooooooooooo..
+
+@mimic_closed
+................
+................
+................
+................
+................
+..oooooooooooo..
+.olllllllllllso.
+.osssssssssssdo.
+.oaaaaaaaaaaaao.
+.oooooookoooooo.
+.osssssskssssdo.
+.osssssssssssdo.
+.oaaaaaaaaaaaao.
+.osssssssssssdo.
+.oddddddddddddo.
+..oooooooooooo..
+
+@dragon
+................
+....a.....a.....
+....ao...oa.....
+....oooooooo....
+...osllssssdo...
+C..oswwsswwsdo.C
+CC.oswessweddoCC
+CCoossssssssdoCC
+.Cooslsssssssooo
+..o.oslmmmmdso..
+....oscccccdo...
+...osccccccdso.o
+...osccccccdsoso
+....osssssddooso
+....osso.osso.o.
+....ooo...ooo...
+
+@cane
+..ooo.
+.oxxxo
+.ox.ox
+..o.ox
+....ox
+....ox
+....ox
+....ox
+....ox
+....ox
+....ox
+....oo
+
+@sparkle
+..k..
+..K..
+kKKKk
+..K..
+..k..
+
+@shards
+......o.
+..oo.ouo
+.ouUoouo
+ouUuuooo
+
+@fly
+.B.B.
+..o..
+
+@spore
+.F.
+FfF
+.F.
+
+# ---------------------------------------------------------------- anchors
+# Where accessories attach on each species, in sprite pixels:
+# head = centre-top of the head, neck = under the chin, hand = right hand,
+# back = centre of the back (for capes and wings), eye = left eye,
+# side = the ground beside the right hand (for staffs and clubs).
+!anchor goblin head 8 3 neck 8 12 hand 12 14 back 8 7 eye 5 8 side 13 15
+!anchor orc head 8 3 neck 8 11 hand 13 11 back 8 9 eye 5 7 side 14 15
+!anchor troll head 7 2 neck 7 10 hand 14 11 back 8 8 eye 4 4 side 15 15
+!anchor slime head 8 5 neck 8 12 hand 14 11 back 8 9 eye 6 8 side 14 15
+!anchor kobold head 7 4 neck 7 9 hand 12 11 back 7 8 eye 8 5 side 13 15
+!anchor skeleton head 8 2 neck 8 9 hand 13 11 back 8 9 eye 6 5 side 13 15
+!anchor imp head 8 2 neck 8 9 hand 14 11 back 8 7 eye 6 5 side 14 15
+!anchor myconid head 8 1 neck 8 12 hand 13 11 back 8 9 eye 5 9 side 13 15
+!anchor mimic head 8 1 neck 8 9 hand 15 13 back 8 6 eye 3 4 side 15 15
+!anchor dragon head 8 3 neck 8 9 hand 13 11 back 8 8 eye 6 5 side 13 15
+
+# ---------------------------------------------------------------- accessories
+# !acc <sprite> <slot> <x> <y> [behind]: pixel (x, y) of the accessory is
+# placed on the species' <slot> anchor. "behind" draws it under the body.
+!acc crown head 3 3
+!acc tophat head 4 5
+!acc jester head 5 4
+!acc knight_helm head 4 3
+!acc horned_helm head 5 3
+!acc bow head 3 3
+!acc flowers head 4 2
+!acc beard neck 3 0
+!acc bowtie neck 2 0
+!acc staff side 1 13
+!acc shield hand 1 2
+!acc axe hand 3 7
+!acc club side 1 10
+!acc coins side 3 3
+!acc eyepatch eye 0 0
+!acc cape back 7 0 behind
+!acc wings_bat back 10 3 behind
+!acc wings_sky back 10 3 behind
+!acc wings_red back 10 3 behind
+
+@crown
+k..k..k
+kk.k.kk
+kKkKkKk
+krkkkbk
+
+@tophat
+..hhhh..
+..hHhh..
+..hHhh..
+..rrrr..
+..hhhh..
+hhhhhhhh
+
+@jester
+v.........q.
+vv.......qq.
+.vvv...qqq..
+..vvvvqqq...
+..vVvvqQq...
+
+@knight_helm
+...rR...
+..oRro..
+.oiIiio.
+oiIiiiio
+
+@horned_helm
+y.........y
+yz.......zy
+.yzoooooozy
+..oiIiiiio.
+
+@bow
+q.....q
+qQq.qQq
+.qqoqq.
+qq...qq
+
+@flowers
+qFkFqFkF
+.F..F..F
+........
+
+@beard
+GIIIIIG
+GIIIIIG
+.GIIIG.
+..GIG..
+...G...
+
+@bowtie
+rr.rr
+rRrRr
+rr.rr
+
+@staff
+.vv.
+vVVv
+vVVv
+.vv.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.oo.
+
+@shield
+oooooo
+oiIiio
+oibbio
+oibbio
+oiiiio
+.oiio.
+..oo..
+
+@axe
+.ooo...
+oIiio..
+oIiiio.
+oIiiPPo
+oIiio..
+.oooP..
+....P..
+....P..
+....P..
+....P..
+....P..
+....o..
+
+@club
+.ooo.
+oPPPo
+oPpPo
+oPPPo
+oPpPo
+oPPPo
+.oPo.
+.oPo.
+.oPo.
+.oPo.
+.ooo.
+
+@coins
+.okko...
+okKkkoo.
+okkkKkko
+okKkkkko
+
+@eyepatch
+hhh
+hhh
+
+@cape
+..oooooooooooo..
+.orrrrrrrrrrrro.
+.orrrrrrrrrrrro.
+orrrrrrrrrrrrrro
+orrrrrrrrrrrrrro
+orrrrrrrrrrrrrro
+orRrrRrrrRrrRrro
+.oooooooooooooo.
+
+@wings_bat
+o..................o
+vo................ov
+vVo..............oVv
+vVVo............oVVv
+vVVVo..........oVVVv
+vVVVVo........oVVVVv
+.vVVVv........vVVVv.
+..vvv..........vvv..
+
+@wings_sky
+o..................o
+bo................ob
+bBo..............oBb
+bBBo............oBBb
+bBBBo..........oBBBb
+bBBBBo........oBBBBb
+.bBBBb........bBBBb.
+..bbb..........bbb..
+
+@wings_red
+o..................o
+ro................or
+rRo..............oRr
+rRRo............oRRr
+rRRRo..........oRRRr
+rRRRRo........oRRRRr
+.rRRRr........rRRRr.
+..rrr..........rrr..
+
+# ---------------------------------------------------------------- form looks
+# !look <species>_<form> [pal <palette>] [acc <a,b,...>] [flies] [spores]
+# Forms are good (well cared for), neglected, and playful.
+
+!pal goblin_good s 7ad04a d 4a9a30 l b0f080 c 8a2a2a C 5a1a1a
+!pal goblin_neglected s 9aa860 d 6a7840 l c0c890 c 5a5048 C 3a342e
+!pal goblin_playful s 4ab8a0 d 2a8070 l 90e0c8 c 6a3a8a C 4a2060
+!look goblin_good pal goblin_good acc cape,crown
+!look goblin_neglected pal goblin_neglected acc eyepatch flies
+!look goblin_playful pal goblin_playful acc staff,flowers
+
+!pal orc_neglected s 6a7050 d 4a503a l 8a9070 c 4a4038 C 2e2822
+!pal orc_playful s 9a8a4a d 6a5e30 l c0b070 e 1a1a1a c 7a2a2a C 4a1a1a
+!look orc_good acc cape,axe
+!look orc_neglected pal orc_neglected acc eyepatch flies
+!look orc_playful pal orc_playful acc horned_helm,axe
+
+!pal troll_good s 8a8a90 d 5e5e66 l b0b0b8 a 6a6a72
+!pal troll_neglected s 6a7a4a d 4a5634 l 8a9a64 a 3a4a2a c 3a3a2a C 2a2a1e
+!pal troll_playful s 6a9a6a d 487048 l 94c494 a 2e7d32
+!look troll_good pal troll_good acc club
+!look troll_neglected pal troll_neglected flies
+!look troll_playful pal troll_playful acc flowers
+
+!pal slime_good s a070f0 d 7048c0 l d8c0ff
+!pal slime_neglected s 8a7a3a d 5e5224 l b0a060 o 2a2410 m 2a2410
+!pal slime_playful s ff80c0 d d04890 l ffc8e8 o 4a1030 m 4a1030
+!look slime_good pal slime_good acc crown
+!look slime_neglected pal slime_neglected flies
+!look slime_playful pal slime_playful acc flowers
+
+!pal kobold_good s c03030 d 801a1a l f07060
+!pal kobold_neglected s 8a6a50 d 5e4634 l b09070 c 6a6050 C 4a4236
+!pal kobold_playful s e0a030 d a87018 l f8d070
+!look kobold_good pal kobold_good acc wings_red
+!look kobold_neglected pal kobold_neglected acc eyepatch flies
+!look kobold_playful pal kobold_playful acc jester
+
+!pal skeleton_neglected s a8b890 d 788866 l c8d8b0 e 60ff60
+!look skeleton_good acc knight_helm,shield
+!look skeleton_neglected pal skeleton_neglected flies
+!look skeleton_playful acc tophat,bowtie
+
+!pal imp_good s 9a1a2a d 600e18 l d04050 c 2a2a3a C 1a1a24
+!pal imp_neglected s 8a6a6a d 5e4646 l b09090 c 4a3a40 C 2e2428
+!look imp_good pal imp_good acc cape,crown
+!look imp_neglected pal imp_neglected flies
+!look imp_playful acc jester
+
+!pal myconid_good c 4a6ad0 C 2a3a90
+!pal myconid_neglected c 6a5a7a C 3e3450 s c0b8a0 d 9a9078
+!pal myconid_playful c f0c040 C b08820 a fff8d0
+!look myconid_good pal myconid_good acc beard,staff
+!look myconid_neglected pal myconid_neglected flies
+!look myconid_playful pal myconid_playful spores
+
+!pal mimic_good a f8d850 s 7a3a20 d 4e2210 l a85a30
+!pal mimic_neglected a 8a6a58 s 6a5a4a d 4a3e32 l 8a7a64
+!pal mimic_playful s e8e0f0 d b8a8c8 l ffffff a e060a0
+!look mimic_good pal mimic_good acc coins
+!look mimic_neglected pal mimic_neglected flies
+!look mimic_playful pal mimic_playful acc bow
+
+!pal dragon_good s e0b030 d a87818 l f8e080 C c88a20
+!pal dragon_neglected s 3a2e4a d 241c30 l 5a4a70 C 2a1a3a e ff3030 o 0a0610
+!pal dragon_playful s 70b8f0 d 4888c8 l b0e0ff C 4888c8
+!look dragon_good pal dragon_good acc crown
+!look dragon_neglected pal dragon_neglected acc wings_bat
+!look dragon_playful pal dragon_playful acc wings_sky
+
+# ---------------------------------------------------------------- shiny
+!pal goblin_shiny s e8c840 d b09020 l fff090
+!pal orc_shiny s 8a9ad0 d 5a6aa0 l b8c4f0
+!pal troll_shiny s e090b0 d b06080 l f8c0d8
+!pal slime_shiny s ffd040 d d09a18 l fff0a0
+!pal kobold_shiny s 50b0e0 d 2a78b0 l 98d8f8
+!pal skeleton_shiny s f0d060 d c0a030 l fff4b0
+!pal imp_shiny s 5070e0 d 2a48a8 l 90a8ff
+!pal myconid_shiny c 40c0b0 C 208a80
+!pal mimic_shiny s 4ad0d0 d 2a9898 l 90f0f0 a ffffff
+!pal dragon_shiny s 50d070 d 2a9a48 l a0f0b0

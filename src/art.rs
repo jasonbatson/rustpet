@@ -59,18 +59,60 @@ pub struct DrawOpts {
     pub eyes_closed: bool,
     /// Replace every pixel with this colour (used for the hatch flash).
     pub solid: Option<Color>,
+    /// Fade colours toward grey, 0.0 (none) to 1.0 (fully grey). Used for elders.
+    pub grey: f32,
+}
+
+/// Where an accessory attaches: a named anchor on the species, the pixel of the
+/// accessory that goes there, and whether it is drawn behind the body.
+struct Accessory {
+    slot: String,
+    ax: i32,
+    ay: i32,
+    behind: bool,
+}
+
+/// How an evolved form looks: an extra palette, accessories, and effects.
+#[derive(Default)]
+pub struct Look {
+    pub pal: Option<String>,
+    pub accs: Vec<String>,
+    pub flies: bool,
+    pub spores: bool,
+}
+
+/// Everything needed to draw a pet.
+pub struct PetSprite<'a> {
+    /// Sprite to draw (usually the species, sometimes a variant like "mimic_closed").
+    pub sprite: &'a str,
+    /// Species name: base palette and accessory anchors.
+    pub species: &'a str,
+    /// Look key for an evolved form, e.g. "goblin_good".
+    pub look: Option<&'a str>,
+    pub shiny: bool,
+    /// Draw an elder's walking cane.
+    pub cane: bool,
 }
 
 pub struct Art {
     sprites: HashMap<String, Sprite>,
     pals: HashMap<String, HashMap<u8, Color>>,
+    anchors: HashMap<String, HashMap<String, (i32, i32)>>,
+    accs: HashMap<String, Accessory>,
+    looks: HashMap<String, Look>,
 }
 
 impl Art {
     pub fn load() -> Art {
-        let src = include_str!("../assets/sprites.txt");
+        Art::parse(include_str!("../assets/sprites.txt"))
+    }
+
+    fn parse(src: &str) -> Art {
         let mut sprites = HashMap::new();
         let mut pals = HashMap::new();
+        let mut anchors = HashMap::new();
+        let mut accs = HashMap::new();
+        let mut looks = HashMap::new();
         let mut cur: Option<(String, Vec<String>)> = None;
 
         let mut flush = |cur: &mut Option<(String, Vec<String>)>| {
@@ -81,20 +123,55 @@ impl Art {
                 sprites.insert(name, Sprite { w, h: rows.len(), px });
             }
         };
+        let num = |s: &str| s.parse::<i32>().expect("bad number in sprites.txt");
 
         for line in src.lines() {
             let line = line.trim_end();
+            let toks: Vec<&str> = line.split_whitespace().collect();
             if line.starts_with('#') {
                 continue;
-            } else if let Some(rest) = line.strip_prefix("!pal ") {
-                let mut it = rest.split_whitespace();
-                let name = it.next().unwrap().to_string();
-                let toks: Vec<&str> = it.collect();
-                let map = toks
+            } else if line.starts_with("!pal ") {
+                let map = toks[2..]
                     .chunks(2)
                     .map(|p| (p[0].as_bytes()[0], hex(p[1])))
                     .collect();
-                pals.insert(name, map);
+                pals.insert(toks[1].to_string(), map);
+            } else if line.starts_with("!anchor ") {
+                let map = toks[2..]
+                    .chunks(3)
+                    .map(|p| (p[0].to_string(), (num(p[1]), num(p[2]))))
+                    .collect();
+                anchors.insert(toks[1].to_string(), map);
+            } else if line.starts_with("!acc ") {
+                accs.insert(
+                    toks[1].to_string(),
+                    Accessory {
+                        slot: toks[2].to_string(),
+                        ax: num(toks[3]),
+                        ay: num(toks[4]),
+                        behind: toks.get(5) == Some(&"behind"),
+                    },
+                );
+            } else if line.starts_with("!look ") {
+                let mut look = Look::default();
+                let mut i = 2;
+                while i < toks.len() {
+                    match toks[i] {
+                        "pal" => {
+                            look.pal = Some(toks[i + 1].to_string());
+                            i += 1;
+                        }
+                        "acc" => {
+                            look.accs = toks[i + 1].split(',').map(str::to_string).collect();
+                            i += 1;
+                        }
+                        "flies" => look.flies = true,
+                        "spores" => look.spores = true,
+                        other => panic!("unknown look option {other}"),
+                    }
+                    i += 1;
+                }
+                looks.insert(toks[1].to_string(), look);
             } else if let Some(name) = line.strip_prefix('@') {
                 flush(&mut cur);
                 cur = Some((name.trim().to_string(), Vec::new()));
@@ -105,7 +182,7 @@ impl Art {
             }
         }
         flush(&mut cur);
-        Art { sprites, pals }
+        Art { sprites, pals, anchors, accs, looks }
     }
 
     pub fn size(&self, name: &str) -> (f32, f32) {
@@ -113,59 +190,135 @@ impl Art {
         (s.w as f32, s.h as f32)
     }
 
-    fn color(&self, pal: &str, c: u8) -> Color {
-        self.pals
-            .get(pal)
-            .and_then(|p| p.get(&c))
-            .or_else(|| self.pals["common"].get(&c))
+    pub fn look(&self, key: &str) -> Option<&Look> {
+        self.looks.get(key)
+    }
+
+    /// Colour of palette character `c`, trying each palette in `chain` and then
+    /// "common".
+    fn color(&self, chain: &[&str], c: u8) -> Color {
+        chain
+            .iter()
+            .chain(std::iter::once(&"common"))
+            .find_map(|p| self.pals.get(*p).and_then(|p| p.get(&c)))
             .copied()
             .unwrap_or(MAGENTA)
     }
 
     /// Draw sprite `name` with its top-left at virtual (x, y), each sprite pixel
-    /// being `scale` virtual pixels. `pal` picks the palette ("common" for props).
-    pub fn draw(&self, v: &View, name: &str, pal: &str, x: f32, y: f32, scale: f32, o: DrawOpts) {
+    /// being `scale` virtual pixels. Colours come from the palettes in `chain`
+    /// (first match wins), falling back to "common".
+    pub fn draw(&self, v: &View, name: &str, chain: &[&str], x: f32, y: f32, scale: f32, o: DrawOpts) {
         let spr = &self.sprites[name];
         let (x, y) = (x.round(), y.round());
+        let pixel = |row: usize, col: usize| {
+            let col = if o.flip { spr.w - 1 - col } else { col };
+            let ch = spr.px[row * spr.w + col];
+            match ch {
+                b'w' if o.eyes_closed => b's',
+                b'e' if o.eyes_closed => b'o',
+                c => c,
+            }
+        };
         for row in 0..spr.h {
             // Merge horizontal runs of the same colour into one rectangle.
             let mut col = 0;
             while col < spr.w {
-                let src_col = |c: usize| if o.flip { spr.w - 1 - c } else { c };
-                let mut ch = spr.px[row * spr.w + src_col(col)];
-                if o.eyes_closed {
-                    ch = match ch {
-                        b'w' => b's',
-                        b'e' => b'o',
-                        c => c,
-                    };
-                }
+                let ch = pixel(row, col);
                 let start = col;
                 col += 1;
-                while col < spr.w {
-                    let mut n = spr.px[row * spr.w + src_col(col)];
-                    if o.eyes_closed {
-                        n = match n {
-                            b'w' => b's',
-                            b'e' => b'o',
-                            c => c,
-                        };
-                    }
-                    if n != ch {
-                        break;
-                    }
+                while col < spr.w && pixel(row, col) == ch {
                     col += 1;
                 }
                 if ch == b'.' {
                     continue;
                 }
-                let c = o.solid.unwrap_or_else(|| self.color(pal, ch));
+                let mut c = o.solid.unwrap_or_else(|| self.color(chain, ch));
+                if o.grey > 0.0 {
+                    let l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+                    c.r += (l - c.r) * o.grey;
+                    c.g += (l - c.g) * o.grey;
+                    c.b += (l - c.b) * o.grey;
+                }
                 v.rect(
                     x + start as f32 * scale,
                     y + row as f32 * scale,
                     (col - start) as f32 * scale,
                     scale,
                     c,
+                );
+            }
+        }
+    }
+
+    /// Draw a pet with its form's palette and accessories, top-left at (x, y).
+    pub fn draw_pet(&self, v: &View, p: &PetSprite, x: f32, y: f32, scale: f32, o: DrawOpts) {
+        let look = p.look.and_then(|k| self.looks.get(k));
+        let shiny_pal = format!("{}_shiny", p.species);
+        let mut chain: Vec<&str> = Vec::new();
+        if p.shiny {
+            chain.push(&shiny_pal);
+        }
+        if let Some(pal) = look.and_then(|l| l.pal.as_deref()) {
+            chain.push(pal);
+        }
+        chain.push(p.species);
+
+        let base_w = self.sprites[p.sprite].w as i32;
+        let anchors = self.anchors.get(p.species);
+        // Place an accessory at sprite-pixel position (ax, ay) relative to the
+        // unflipped body, mirroring it when the pet faces the other way.
+        let place = |name: &str, px: i32, py: i32| {
+            let w = self.sprites[name].w as i32;
+            let px = if o.flip { base_w - (px + w) } else { px };
+            self.draw(v, name, &chain, x + px as f32 * scale, y + py as f32 * scale, scale, o);
+        };
+        let accs: Vec<(&str, &Accessory, (i32, i32))> = look
+            .map(|l| l.accs.as_slice())
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|name| {
+                let acc = self.accs.get(name)?;
+                let at = *anchors?.get(&acc.slot)?;
+                Some((name.as_str(), acc, at))
+            })
+            .collect();
+
+        for (name, acc, (ax, ay)) in accs.iter().filter(|a| a.1.behind) {
+            place(name, ax - acc.ax, ay - acc.ay);
+        }
+        self.draw(v, p.sprite, &chain, x, y, scale, o);
+        if p.cane {
+            let (cw, ch) = self.size("cane");
+            place("cane", -(cw as i32) + 2, 16 - ch as i32);
+        }
+        for (name, acc, (ax, ay)) in accs.iter().filter(|a| !a.1.behind) {
+            place(name, ax - acc.ax, ay - acc.ay);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprite_sheet_is_consistent() {
+        let art = Art::load();
+        for (key, look) in &art.looks {
+            let species = key.split('_').next().unwrap();
+            assert!(art.sprites.contains_key(species), "look {key}: no sprite {species}");
+            assert!(art.anchors.contains_key(species), "look {key}: no anchors for {species}");
+            if let Some(pal) = &look.pal {
+                assert!(art.pals.contains_key(pal), "look {key}: no palette {pal}");
+            }
+            for a in &look.accs {
+                let acc = art.accs.get(a).unwrap_or_else(|| panic!("look {key}: no accessory {a}"));
+                assert!(art.sprites.contains_key(a), "accessory {a} has no sprite");
+                assert!(
+                    art.anchors[species].contains_key(&acc.slot),
+                    "{species} has no '{}' anchor for {a}",
+                    acc.slot
                 );
             }
         }
@@ -226,6 +379,7 @@ fn glyph(c: char) -> &'static str {
         ')' => "100010010010100",
         '>' => "100010001010100",
         '<' => "001010100010001",
+        '*' => "000101010101000",
         _ => "000000000000000",
     }
 }

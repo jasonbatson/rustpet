@@ -1,4 +1,5 @@
-//! Pet simulation: species, stats, care actions, and save/load.
+//! Pet simulation: species, life stages, evolution, traits and care actions.
+//! Saving and loading live in `save.rs`.
 
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
@@ -6,10 +7,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Seconds an egg takes to hatch on its own (clicking it speeds this up).
 pub const EGG_TIME: f32 = 20.0;
-/// Age in seconds at which a baby grows into an adult.
-pub const ADULT_AGE: f64 = 15.0 * 60.0;
+/// Growth (in seconds) at which a baby becomes a teen.
+pub const TEEN_GROWTH: f64 = 10.0 * 60.0;
+/// Growth (in seconds) at which a teen evolves into its adult form.
+pub const ADULT_GROWTH: f64 = 30.0 * 60.0;
+/// Age (in seconds) at which an adult becomes an elder.
+pub const ELDER_AGE: f64 = 3.0 * 86400.0;
+/// Range of natural lifespans, in seconds; each pet rolls its own.
+const LIFESPAN: (f64, f64) = (5.0 * 86400.0, 7.0 * 86400.0);
 /// Longest stretch of time simulated after the game was closed.
 pub const MAX_OFFLINE: u64 = 12 * 3600;
+/// Chance of a shiny (alternate colour) hatch: 1 in this many.
+const SHINY_ODDS: u32 = 50;
+/// Plays before adulthood needed for the playful form.
+const PLAYFUL_PLAYS: u32 = 8;
+/// Fraction of growing-up time spent neglected that leads to the neglected form.
+const NEGLECT_LIMIT: f64 = 0.2;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Species {
@@ -18,16 +31,23 @@ pub enum Species {
     Troll,
     Slime,
     Kobold,
+    Skeleton,
+    Imp,
+    Myconid,
+    Mimic,
+    Dragon,
 }
 
 pub struct SpeciesInfo {
     pub name: &'static str,
-    /// Sprite and palette name in `assets/sprites.txt`.
+    /// Sprite, palette and anchor name in `assets/sprites.txt`.
     pub sprite: &'static str,
-    /// Relative chance of hatching.
+    /// Relative chance of hatching (all weights add up to 100).
     pub weight: u32,
     pub blurb: &'static str,
     pub names: &'static [&'static str],
+    /// Adult form names, indexed by `Form`.
+    pub forms: [&'static str; 3],
     // Stat decay multipliers (1.0 = normal).
     pub hunger: f32,
     pub boredom: f32,
@@ -35,15 +55,48 @@ pub struct SpeciesInfo {
     pub tire: f32,
     /// Health regeneration multiplier.
     pub regen: f32,
+    /// False for monsters that never need food.
+    pub eats: bool,
+    /// Sometimes knocks things over, making a mess.
+    pub pranks: bool,
+    /// Grows twice as fast with the lights off.
+    pub night_growth: bool,
+    pub never_sick: bool,
+    /// Stays in one spot instead of wandering.
+    pub stationary: bool,
 }
 
+const BASE: SpeciesInfo = SpeciesInfo {
+    name: "",
+    sprite: "",
+    weight: 0,
+    blurb: "",
+    names: &[],
+    forms: ["", "", ""],
+    hunger: 1.0,
+    boredom: 1.0,
+    dirt: 1.0,
+    tire: 1.0,
+    regen: 1.0,
+    eats: true,
+    pranks: false,
+    night_growth: false,
+    never_sick: false,
+    stationary: false,
+};
+
 impl Species {
-    pub const ALL: [Species; 5] = [
+    pub const ALL: [Species; 10] = [
         Species::Goblin,
-        Species::Orc,
-        Species::Troll,
         Species::Slime,
         Species::Kobold,
+        Species::Orc,
+        Species::Skeleton,
+        Species::Imp,
+        Species::Myconid,
+        Species::Troll,
+        Species::Mimic,
+        Species::Dragon,
     ];
 
     pub fn info(self) -> &'static SpeciesInfo {
@@ -51,71 +104,134 @@ impl Species {
             Species::Goblin => &SpeciesInfo {
                 name: "Goblin",
                 sprite: "goblin",
-                weight: 30,
+                weight: 21,
                 blurb: "Gets bored fast",
                 names: &["Snik", "Grib", "Nogg", "Zit", "Skabb", "Wort"],
-                hunger: 1.0,
+                forms: ["Goblin Chieftain", "Gremlin", "Goblin Shaman"],
                 boredom: 1.4,
-                dirt: 1.0,
-                tire: 1.0,
-                regen: 1.0,
+                ..BASE
             },
             Species::Slime => &SpeciesInfo {
                 name: "Slime",
                 sprite: "slime",
-                weight: 30,
+                weight: 21,
                 blurb: "Stays squeaky clean",
                 names: &["Gloop", "Blorb", "Jiggle", "Oozy", "Squish", "Plip"],
+                forms: ["Royal Slime", "Sludge", "Bouncy Slime"],
                 hunger: 0.9,
-                boredom: 1.0,
                 dirt: 0.5,
                 tire: 0.9,
-                regen: 1.0,
+                ..BASE
             },
             Species::Kobold => &SpeciesInfo {
                 name: "Kobold",
                 sprite: "kobold",
-                weight: 20,
+                weight: 14,
                 blurb: "Hyper but tires out",
                 names: &["Yip", "Skree", "Kip", "Tazzle", "Rikket", "Mik"],
+                forms: ["Dragonkin", "Tunnel Rat", "Kobold Trickster"],
                 hunger: 1.1,
                 boredom: 0.8,
                 dirt: 1.1,
                 tire: 1.4,
-                regen: 1.0,
+                ..BASE
             },
             Species::Orc => &SpeciesInfo {
                 name: "Orc",
                 sprite: "orc",
-                weight: 12,
+                weight: 9,
                 blurb: "Tough but always hungry",
                 names: &["Grukk", "Mog", "Thrak", "Uzga", "Borg", "Durz"],
+                forms: ["Orc Warlord", "Orc Brute", "Orc Berserker"],
                 hunger: 1.4,
                 boredom: 0.9,
                 dirt: 1.2,
                 tire: 0.8,
                 regen: 1.3,
+                ..BASE
+            },
+            Species::Skeleton => &SpeciesInfo {
+                name: "Skeleton",
+                sprite: "skeleton",
+                weight: 9,
+                blurb: "Never eats, gets dusty",
+                names: &["Rattle", "Bonz", "Clack", "Femur", "Skully", "Tibby"],
+                forms: ["Skeleton Knight", "Ghoul", "Dancing Bones"],
+                dirt: 2.0,
+                eats: false,
+                ..BASE
+            },
+            Species::Imp => &SpeciesInfo {
+                name: "Imp",
+                sprite: "imp",
+                weight: 9,
+                blurb: "Knocks things over",
+                names: &["Pyx", "Nib", "Smudge", "Cinder", "Fizz", "Tik"],
+                forms: ["Imp Lord", "Wretch", "Jester Imp"],
+                boredom: 1.2,
+                pranks: true,
+                ..BASE
+            },
+            Species::Myconid => &SpeciesInfo {
+                name: "Myconid",
+                sprite: "myconid",
+                weight: 7,
+                blurb: "Grows faster in the dark",
+                names: &["Spore", "Morel", "Puff", "Truffle", "Chanty", "Shroom"],
+                forms: ["Myconid Sage", "Blight Cap", "Puffball"],
+                hunger: 0.8,
+                night_growth: true,
+                ..BASE
             },
             Species::Troll => &SpeciesInfo {
                 name: "Troll",
                 sprite: "troll",
-                weight: 8,
+                weight: 6,
                 blurb: "Heals fast, eats lots",
                 names: &["Bonk", "Ugg", "Moss", "Lunk", "Krag", "Gronk"],
+                forms: ["Mountain Troll", "Bog Troll", "Forest Troll"],
                 hunger: 1.3,
                 boredom: 0.8,
                 dirt: 1.3,
-                tire: 1.0,
                 regen: 2.0,
+                ..BASE
+            },
+            Species::Mimic => &SpeciesInfo {
+                name: "Mimic",
+                sprite: "mimic",
+                weight: 3,
+                blurb: "Pretends to be a chest",
+                names: &["Chompy", "Lid", "Hinge", "Loot", "Snapper", "Coffer"],
+                forms: ["Treasure Mimic", "Rusty Mimic", "Gift Mimic"],
+                hunger: 0.7,
+                boredom: 1.2,
+                tire: 0.7,
+                stationary: true,
+                ..BASE
+            },
+            Species::Dragon => &SpeciesInfo {
+                name: "Baby Dragon",
+                sprite: "dragon",
+                weight: 1,
+                blurb: "Huge appetite, never sick",
+                names: &["Ember", "Scorch", "Azure", "Talon", "Vyrm", "Cinder"],
+                forms: ["Gold Dragon", "Shadow Dragon", "Sky Dragon"],
+                hunger: 1.6,
+                boredom: 1.3,
+                regen: 1.5,
+                never_sick: true,
+                ..BASE
             },
         }
     }
 
     pub fn rarity(self) -> &'static str {
         match self.info().weight {
-            w if w >= 25 => "Common",
-            w if w >= 15 => "Uncommon",
-            _ => "Rare",
+            w if w >= 15 => "Common",
+            w if w >= 8 => "Uncommon",
+            w if w >= 4 => "Rare",
+            w if w >= 2 => "Very rare",
+            _ => "Legendary",
         }
     }
 
@@ -140,12 +256,86 @@ pub enum Phase {
     Dead,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Stage {
+    Baby,
+    Teen,
+    Adult,
+    Elder,
+}
+
+impl Stage {
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Baby => "Baby",
+            Stage::Teen => "Teen",
+            Stage::Adult => "Adult",
+            Stage::Elder => "Elder",
+        }
+    }
+}
+
+/// The adult form a pet evolves into, decided by how it was raised.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Form {
+    /// Well cared for.
+    Good,
+    /// Left hungry, dirty, sick or sad too often.
+    Neglected,
+    /// Played with a lot.
+    Playful,
+}
+
+impl Form {
+    fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Suffix used for the form's look in `sprites.txt`, e.g. "goblin_good".
+    pub fn key(self) -> &'static str {
+        match self {
+            Form::Good => "good",
+            Form::Neglected => "neglected",
+            Form::Playful => "playful",
+        }
+    }
+}
+
+/// A personality rolled at hatch time, on top of the species temperament.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trait {
+    Glutton,
+    Lazy,
+    Playful,
+    Neat,
+}
+
+impl Trait {
+    pub const ALL: [Trait; 4] = [Trait::Glutton, Trait::Lazy, Trait::Playful, Trait::Neat];
+
+    pub fn blurb(self) -> &'static str {
+        match self {
+            Trait::Glutton => "Glutton: always snacking",
+            Trait::Lazy => "Lazy: loves a nap",
+            Trait::Playful => "Playful: lives for games",
+            Trait::Neat => "Neat: hates any mess",
+        }
+    }
+
+    pub fn random() -> Trait {
+        Trait::ALL[gen_range(0, Trait::ALL.len())]
+    }
+}
+
 /// Things that happened during a tick, for the UI to announce.
 #[derive(Debug, PartialEq)]
 pub enum Event {
     Hatched,
-    GrewUp,
+    BecameTeen,
+    Evolved,
+    BecameElder,
     Pooped,
+    Prank,
     GotSick,
     FellAsleep,
     WokeUp,
@@ -175,7 +365,21 @@ pub struct Pet {
     pub species: Species,
     pub name: String,
     pub egg_left: f32,
+    /// Real time alive, in seconds.
     pub age: f64,
+    /// Progress toward the next life stage, in seconds. Usually equal to age,
+    /// but some species grow faster in some conditions.
+    pub growth: f64,
+    /// Age at which this pet dies of old age.
+    pub lifespan: f64,
+    pub shiny: bool,
+    pub personality: Option<Trait>,
+    /// Adult form, chosen when the pet grows up.
+    pub form: Option<Form>,
+    /// Seconds spent neglected while growing up (decides the form).
+    pub neglect: f64,
+    /// Times played with while growing up (decides the form).
+    pub plays: u32,
     pub hunger: f32,
     pub happy: f32,
     pub energy: f32,
@@ -183,10 +387,14 @@ pub struct Pet {
     pub health: f32,
     pub sick: bool,
     pub poops: u8,
+    /// Things an imp has knocked over.
+    pub messes: u8,
     /// Seconds until the next poop, if one is on the way.
     pub poop_in: Option<f32>,
     pub asleep: bool,
     pub lights_on: bool,
+    /// The pet died of old age rather than neglect.
+    pub old_age: bool,
     /// Unix time of the last save.
     pub saved_at: u64,
 }
@@ -205,6 +413,10 @@ pub fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+fn bump(v: &mut f32, by: f32) {
+    *v = (*v + by).clamp(0.0, 100.0);
+}
+
 impl Pet {
     pub fn new_egg() -> Pet {
         Pet {
@@ -214,6 +426,13 @@ impl Pet {
             name: String::new(),
             egg_left: EGG_TIME,
             age: 0.0,
+            growth: 0.0,
+            lifespan: gen_range(LIFESPAN.0, LIFESPAN.1),
+            shiny: false,
+            personality: None,
+            form: None,
+            neglect: 0.0,
+            plays: 0,
             hunger: 70.0,
             happy: 70.0,
             energy: 80.0,
@@ -221,9 +440,11 @@ impl Pet {
             health: 100.0,
             sick: false,
             poops: 0,
+            messes: 0,
             poop_in: None,
             asleep: false,
             lights_on: true,
+            old_age: false,
             saved_at: now_secs(),
         }
     }
@@ -232,8 +453,27 @@ impl Pet {
         self.species.info()
     }
 
-    pub fn is_adult(&self) -> bool {
-        self.age >= ADULT_AGE
+    pub fn stage(&self) -> Stage {
+        if self.form.is_none() {
+            if self.growth >= TEEN_GROWTH { Stage::Teen } else { Stage::Baby }
+        } else if self.age >= ELDER_AGE {
+            Stage::Elder
+        } else {
+            Stage::Adult
+        }
+    }
+
+    /// "Goblin" while growing up, then the form's name, e.g. "Goblin Chieftain".
+    pub fn title(&self) -> &'static str {
+        match self.form {
+            Some(f) => self.info().forms[f.index()],
+            None => self.info().name,
+        }
+    }
+
+    /// Look key in `sprites.txt` for the current form, e.g. "goblin_good".
+    pub fn look_key(&self) -> Option<String> {
+        self.form.map(|f| format!("{}_{}", self.info().sprite, f.key()))
     }
 
     /// Advance the simulation by `dt` seconds.
@@ -263,20 +503,86 @@ impl Pet {
         self.name = names[gen_range(0, names.len())].to_string();
         self.phase = Phase::Alive;
         self.age = 0.0;
+        self.growth = 0.0;
+        self.shiny = gen_range(0, SHINY_ODDS) == 0;
+        self.personality = Some(Trait::random());
+        if !self.info().eats {
+            self.hunger = 100.0;
+        }
+    }
+
+    fn has(&self, t: Trait) -> bool {
+        self.personality == Some(t)
+    }
+
+    /// Choose the adult form from how the pet was raised.
+    fn choose_form(&self) -> Form {
+        if self.neglect / self.growth.max(1.0) > NEGLECT_LIMIT {
+            Form::Neglected
+        } else if self.plays >= PLAYFUL_PLAYS {
+            Form::Playful
+        } else {
+            Form::Good
+        }
     }
 
     fn tick_alive(&mut self, dt: f32, events: &mut Vec<Event>) {
         let sp = self.info();
-        let was_adult = self.is_adult();
+        let before = self.stage();
+
+        // Growth and aging.
         self.age += dt as f64;
-        if !was_adult && self.is_adult() {
-            events.push(Event::GrewUp);
+        let growth_rate = if sp.night_growth && !self.lights_on { 2.0 } else { 1.0 };
+        self.growth += dt as f64 * growth_rate;
+        if self.form.is_none() {
+            let neglected = self.hunger < 25.0
+                || self.happy < 25.0
+                || self.hygiene < 25.0
+                || self.sick
+                || self.poops + self.messes >= 2;
+            if neglected {
+                self.neglect += dt as f64;
+            }
+            if self.growth >= ADULT_GROWTH {
+                self.form = Some(self.choose_form());
+                events.push(Event::Evolved);
+            }
+        }
+        match (before, self.stage()) {
+            (Stage::Baby, Stage::Teen) => events.push(Event::BecameTeen),
+            (Stage::Adult, Stage::Elder) => events.push(Event::BecameElder),
+            _ => {}
+        }
+        let elder = self.stage() == Stage::Elder;
+
+        // Multipliers from personality and old age.
+        let mut hunger_mul = sp.hunger;
+        let mut boredom_mul = sp.boredom;
+        let mut dirt_mul = sp.dirt;
+        let mut tire_mul = sp.tire;
+        match self.personality {
+            Some(Trait::Glutton) => hunger_mul *= 1.3,
+            Some(Trait::Lazy) => {
+                tire_mul *= 1.3;
+                boredom_mul *= 0.8;
+            }
+            Some(Trait::Playful) => boredom_mul *= 1.3,
+            Some(Trait::Neat) => dirt_mul *= 0.7,
+            None => {}
+        }
+        if elder {
+            tire_mul *= 1.5;
+            boredom_mul *= 0.8;
         }
 
         // Rates are "points per second"; 100 / N empties a full bar in N seconds.
         let sleepy = if self.asleep { 0.4 } else { 1.0 };
-        self.hunger -= dt * 100.0 / 2400.0 * sp.hunger * sleepy;
-        self.happy -= dt * 100.0 / 3000.0 * sp.boredom * if self.asleep { 0.3 } else { 1.0 };
+        if sp.eats {
+            self.hunger -= dt * 100.0 / 2400.0 * hunger_mul * sleepy;
+        } else {
+            self.hunger = 100.0;
+        }
+        self.happy -= dt * 100.0 / 3000.0 * boredom_mul * if self.asleep { 0.3 } else { 1.0 };
         if self.asleep {
             self.energy += dt * 100.0 / 600.0;
             if self.lights_on {
@@ -284,9 +590,13 @@ impl Pet {
                 self.happy -= dt * 100.0 / 600.0;
             }
         } else {
-            self.energy -= dt * 100.0 / 3600.0 * sp.tire;
+            self.energy -= dt * 100.0 / 3600.0 * tire_mul;
         }
-        self.hygiene -= dt * 100.0 / 4800.0 * sp.dirt + dt * self.poops as f32 * 100.0 / 1500.0;
+        let mess = (self.poops + self.messes) as f32;
+        self.hygiene -= dt * 100.0 / 4800.0 * dirt_mul + dt * mess * 100.0 / 1500.0;
+        if self.has(Trait::Neat) {
+            self.happy -= dt * mess * 100.0 / 1800.0;
+        }
 
         if let Some(t) = self.poop_in.as_mut() {
             *t -= dt;
@@ -297,12 +607,22 @@ impl Pet {
             }
         }
 
+        // Imps get up to mischief.
+        if sp.pranks && !self.asleep && self.messes < 3 && gen_range(0.0, 1.0) < dt / 240.0 {
+            self.messes += 1;
+            self.hygiene -= 8.0;
+            self.happy += 4.0;
+            events.push(Event::Prank);
+        }
+
         // Neglect can make the pet sick.
-        if !self.sick && (self.hygiene < 25.0 || self.poops >= 3 || self.hunger <= 0.0) {
-            if gen_range(0.0, 1.0) < dt / 240.0 {
-                self.sick = true;
-                events.push(Event::GotSick);
-            }
+        if !self.sick
+            && !sp.never_sick
+            && (self.hygiene < 25.0 || self.poops + self.messes >= 3 || self.hunger <= 0.0)
+            && gen_range(0.0, 1.0) < dt / 240.0
+        {
+            self.sick = true;
+            events.push(Event::GotSick);
         }
 
         // Health drains for each serious problem, otherwise slowly recovers.
@@ -335,7 +655,8 @@ impl Pet {
             *v = v.clamp(0.0, 100.0);
         }
 
-        if self.health <= 0.0 {
+        if self.health <= 0.0 || self.age >= self.lifespan {
+            self.old_age = self.health > 0.0;
             self.phase = Phase::Dead;
             self.asleep = false;
             events.push(Event::Died);
@@ -357,11 +678,15 @@ impl Pet {
         if let Err(e) = self.awake_check() {
             return e;
         }
+        if !self.info().eats {
+            return ("No stomach! Bones don't eat.".into(), Reaction::Refused);
+        }
         if self.hunger > 90.0 {
             return (format!("{} is full!", self.name), Reaction::Refused);
         }
-        self.hunger = (self.hunger + 30.0).min(100.0);
-        self.happy = (self.happy + 3.0).min(100.0);
+        let glutton = self.has(Trait::Glutton);
+        bump(&mut self.hunger, if glutton { 40.0 } else { 30.0 });
+        bump(&mut self.happy, if glutton { 6.0 } else { 3.0 });
         if self.poop_in.is_none() {
             self.poop_in = Some(gen_range(90.0, 240.0));
         }
@@ -378,19 +703,26 @@ impl Pet {
         if self.sick {
             return ("Too sick to play...".into(), Reaction::Refused);
         }
-        self.happy = (self.happy + 25.0).min(100.0);
-        self.energy = (self.energy - 10.0).max(0.0);
-        self.hunger = (self.hunger - 5.0).max(0.0);
-        self.hygiene = (self.hygiene - 5.0).max(0.0);
+        let fun = if self.has(Trait::Playful) { 35.0 } else { 25.0 };
+        let cost = if self.has(Trait::Lazy) { 15.0 } else { 10.0 };
+        bump(&mut self.happy, fun);
+        bump(&mut self.energy, -cost);
+        if self.info().eats {
+            bump(&mut self.hunger, -5.0);
+        }
+        bump(&mut self.hygiene, -5.0);
+        if self.form.is_none() {
+            self.plays += 1;
+        }
         ("Wheee!".into(), Reaction::Played)
     }
 
     pub fn clean(&mut self) -> (String, Reaction) {
-        match self.phase {
-            Phase::Alive => {}
-            _ => return self.awake_check().unwrap_err(),
+        if self.phase != Phase::Alive {
+            return self.awake_check().unwrap_err();
         }
         self.poops = 0;
+        self.messes = 0;
         self.hygiene = 100.0;
         ("Squeaky clean!".into(), Reaction::Cleaned)
     }
@@ -407,10 +739,10 @@ impl Pet {
         }
         if self.sick {
             self.sick = false;
-            self.health = (self.health + 20.0).min(100.0);
+            bump(&mut self.health, 20.0);
             ("Feeling better!".into(), Reaction::Cured)
         } else {
-            self.happy = (self.happy - 10.0).max(0.0);
+            bump(&mut self.happy, -10.0);
             ("Yuck! Not sick!".into(), Reaction::Refused)
         }
     }
@@ -428,46 +760,190 @@ mod tests {
         p
     }
 
+    fn as_species(s: Species) -> Pet {
+        let mut p = hatched();
+        p.species = s;
+        p.personality = None;
+        p.hunger = 70.0;
+        p
+    }
+
+    /// Run for `secs` seconds, doing basic care every 5 minutes.
+    fn raise(p: &mut Pet, secs: u32, play_every: Option<u32>) -> Vec<Event> {
+        let mut ev = Vec::new();
+        for s in 0..secs {
+            p.tick(1.0, &mut ev);
+            if s % 300 == 0 {
+                p.asleep = false;
+                p.energy = 100.0;
+                p.feed();
+                p.clean();
+                p.medicine();
+                p.happy = 80.0;
+            }
+            if let Some(n) = play_every {
+                if s % n == 0 {
+                    p.energy = 100.0;
+                    p.play();
+                }
+            }
+        }
+        ev
+    }
+
     #[test]
     fn egg_hatches() {
         let p = hatched();
         assert_eq!(p.phase, Phase::Alive);
         assert!(p.info().names.contains(&p.name.as_str()));
+        assert!(p.personality.is_some());
+        assert_eq!(p.stage(), Stage::Baby);
+    }
+
+    #[test]
+    fn species_weights_add_to_100() {
+        let total: u32 = Species::ALL.iter().map(|s| s.info().weight).sum();
+        assert_eq!(total, 100);
     }
 
     #[test]
     fn neglect_kills() {
-        let mut p = hatched();
+        let mut p = as_species(Species::Goblin);
         let mut ev = Vec::new();
         for _ in 0..(6 * 3600) {
             p.tick(1.0, &mut ev);
         }
         assert_eq!(p.phase, Phase::Dead);
+        assert!(!p.old_age);
         assert!(ev.contains(&Event::Died));
     }
 
     #[test]
-    fn care_keeps_alive() {
-        let mut p = hatched();
-        let mut ev = Vec::new();
-        for s in 0..(3 * 3600) {
-            p.tick(1.0, &mut ev);
-            if s % 600 == 0 {
-                p.asleep = false;
-                p.feed();
-                p.play();
-                p.clean();
-                p.medicine();
-                p.energy = 100.0;
-            }
-        }
+    fn grows_through_stages() {
+        let mut p = as_species(Species::Goblin);
+        let ev = raise(&mut p, (TEEN_GROWTH + 1.0) as u32, None);
+        assert_eq!(p.stage(), Stage::Teen);
+        assert!(ev.contains(&Event::BecameTeen));
+        let ev = raise(&mut p, (ADULT_GROWTH - TEEN_GROWTH) as u32, None);
+        assert_eq!(p.stage(), Stage::Adult);
+        assert!(ev.contains(&Event::Evolved));
         assert_eq!(p.phase, Phase::Alive);
-        assert!(p.is_adult());
+    }
+
+    #[test]
+    fn good_care_gives_good_form() {
+        let mut p = as_species(Species::Goblin);
+        raise(&mut p, ADULT_GROWTH as u32 + 1, None);
+        assert_eq!(p.form, Some(Form::Good));
+        assert_eq!(p.title(), "Goblin Chieftain");
+        assert_eq!(p.look_key().as_deref(), Some("goblin_good"));
+    }
+
+    #[test]
+    fn lots_of_play_gives_playful_form() {
+        let mut p = as_species(Species::Orc);
+        raise(&mut p, ADULT_GROWTH as u32 + 1, Some(120));
+        assert_eq!(p.form, Some(Form::Playful));
+        assert_eq!(p.title(), "Orc Berserker");
+    }
+
+    #[test]
+    fn neglect_gives_neglected_form() {
+        let mut p = as_species(Species::Slime);
+        p.health = 100.0;
+        let mut ev = Vec::new();
+        for _ in 0..(ADULT_GROWTH as u32 + 1) {
+            p.hunger = 10.0; // always hungry, but kept alive
+            p.health = 100.0;
+            p.tick(1.0, &mut ev);
+        }
+        assert_eq!(p.form, Some(Form::Neglected));
+        assert_eq!(p.title(), "Sludge");
+    }
+
+    #[test]
+    fn myconid_grows_faster_in_the_dark() {
+        let mut p = as_species(Species::Myconid);
+        p.lights_on = false;
+        p.energy = 100.0;
+        let mut ev = Vec::new();
+        p.tick(60.0, &mut ev);
+        assert!((p.growth - 120.0).abs() < 1e-6);
+        assert!((p.age - 60.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn skeleton_never_eats() {
+        let mut p = as_species(Species::Skeleton);
+        assert_eq!(p.feed().1, Reaction::Refused);
+        let mut ev = Vec::new();
+        for _ in 0..3600 {
+            p.tick(1.0, &mut ev);
+        }
+        assert_eq!(p.hunger, 100.0);
+        assert_eq!(p.poops, 0);
+    }
+
+    #[test]
+    fn imp_makes_messes() {
+        let mut p = as_species(Species::Imp);
+        let mut ev = Vec::new();
+        for _ in 0..3600 {
+            p.energy = 100.0;
+            p.health = 100.0;
+            p.tick(1.0, &mut ev);
+        }
+        assert!(ev.contains(&Event::Prank));
+        assert!(p.messes > 0);
+        p.clean();
+        assert_eq!(p.messes, 0);
+    }
+
+    #[test]
+    fn dragon_never_gets_sick() {
+        let mut p = as_species(Species::Dragon);
+        let mut ev = Vec::new();
+        for _ in 0..7200 {
+            p.hygiene = 0.0;
+            p.health = 100.0;
+            p.tick(1.0, &mut ev);
+        }
+        assert!(!p.sick);
+    }
+
+    #[test]
+    fn elders_die_of_old_age() {
+        let mut p = as_species(Species::Troll);
+        p.form = Some(Form::Good);
+        p.age = ELDER_AGE - 1.0;
+        let mut ev = Vec::new();
+        p.tick(2.0, &mut ev);
+        assert_eq!(p.stage(), Stage::Elder);
+        assert!(ev.contains(&Event::BecameElder));
+        p.age = p.lifespan - 1.0;
+        p.tick(2.0, &mut ev);
+        assert_eq!(p.phase, Phase::Dead);
+        assert!(p.old_age);
+    }
+
+    #[test]
+    fn traits_change_care() {
+        let mut p = as_species(Species::Goblin);
+        p.personality = Some(Trait::Glutton);
+        p.hunger = 50.0;
+        p.feed();
+        assert_eq!(p.hunger, 90.0);
+
+        let mut p = as_species(Species::Goblin);
+        p.personality = Some(Trait::Playful);
+        p.happy = 50.0;
+        p.play();
+        assert_eq!(p.happy, 85.0);
     }
 
     #[test]
     fn full_pet_refuses_food() {
-        let mut p = hatched();
+        let mut p = as_species(Species::Goblin);
         p.hunger = 95.0;
         assert_eq!(p.feed().1, Reaction::Refused);
     }

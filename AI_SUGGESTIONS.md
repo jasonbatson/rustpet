@@ -10,7 +10,7 @@ The "Where to start" section at the end lists a few good first picks.
 
 ## 1. Monsters and growth
 
-### Evolution branches based on care (M)
+### ~~Evolution branches based on care (M)~~ ✅ Done
 Right now a baby simply grows into an adult. Digimon-style branching would make
 how you care for the pet matter:
 - A well-cared-for Goblin becomes a **Goblin Chieftain** (crown, cape).
@@ -21,12 +21,12 @@ Track a few hidden counters such as care mistakes, total play, and time spent
 dirty or hungry, then choose the form when the pet grows up. Each species needs
 2–3 extra sprites.
 
-### More life stages (S–M)
+### ~~More life stages (S–M)~~ ✅ Done
 Add a **Teen** stage between Baby and Adult, and maybe an **Elder** stage after
 a few days. Elders could move more slowly and sleep more. That gives a natural
 end to a life besides neglect.
 
-### More species (S each)
+### ~~More species (S each)~~ ✅ Done
 The sprite format makes new monsters cheap to add. Good candidates:
 - **Skeleton**: doesn't need food, but gets "dusty" quickly
 - **Imp**: mischievous, sometimes knocks things over
@@ -34,12 +34,12 @@ The sprite format makes new monsters cheap to add. Good candidates:
 - **Mushroom-folk (Myconid)**: grows faster in the dark
 - **Baby Dragon**: legendary, about 1% chance, with special needs
 
-### Shiny and colour variants (S)
+### ~~Shiny and colour variants (S)~~ ✅ Done
 Give each hatch a small chance (say 1 in 50) of using an alternate palette,
 such as a golden Goblin or a pink Slime. Show a sparkle when it hatches. The
 palette system already supports this.
 
-### Personality traits (M)
+### ~~Personality traits (M)~~ ✅ Done
 Roll one trait at hatch time, such as Glutton, Lazy, Playful or Neat, on top of
 the species temperament. Two Goblins would then behave differently.
 
@@ -224,7 +224,7 @@ If you want the most improvement for the least effort, start here:
 
 1. ~~**Versioned saves** (S): makes every later change safe.~~ ✅ Done
 2. **Sound effects** (M): the biggest boost to the "real Tamagotchi" feel.
-3. **Evolution branches** (M): makes good care matter, and gives a reason to
-   replay.
+3. ~~**Evolution branches** (M): makes good care matter, and gives a reason to
+   replay.~~ ✅ Done
 4. **Desktop notifications** (S): you won't miss a hungry pet.
-5. **Shiny variants** (S): cheap, fun, and a reason to collect.
+5. ~~**Shiny variants** (S): cheap, fun, and a reason to collect.~~ ✅ Done
