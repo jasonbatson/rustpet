@@ -60,7 +60,7 @@ pub struct SpeciesInfo {
     pub eats: bool,
     /// Sometimes knocks things over, making a mess.
     pub pranks: bool,
-    /// Grows twice as fast with the lights off.
+    /// Grows twice as fast at night.
     pub night_growth: bool,
     pub never_sick: bool,
     /// Stays in one spot instead of wandering.
@@ -382,7 +382,6 @@ pub enum Reaction {
     Played,
     Cleaned,
     Cured,
-    LightsChanged,
     Refused,
     Nothing,
 }
@@ -427,7 +426,6 @@ pub struct Pet {
     /// Seconds until the next poop, if one is on the way.
     pub poop_in: Option<f32>,
     pub asleep: bool,
-    pub lights_on: bool,
     /// Whether it's currently night-time. Set from the clock before each
     /// tick rather than saved.
     #[serde(skip)]
@@ -519,8 +517,8 @@ pub enum TimeOfDay {
     Night,
 }
 
-/// At night, a pet below this much Energy falls asleep once the lights go off.
-pub const NIGHT_SLEEPY: f32 = 70.0;
+/// By day, a pet with less Energy than this takes a nap.
+pub const NAP_BELOW: f32 = 20.0;
 
 /// Length of one time-of-day period, in seconds.
 pub const PERIOD_SECS: u64 = 15 * 60;
@@ -579,7 +577,6 @@ impl Pet {
             messes: 0,
             poop_in: None,
             asleep: false,
-            lights_on: true,
             night: false,
             season: Season::Spring,
             weather: Weather::Clear,
@@ -677,7 +674,7 @@ impl Pet {
 
         // Growth and aging.
         self.age += dt as f64;
-        let growth_rate = if sp.night_growth && !self.lights_on { 2.0 } else { 1.0 };
+        let growth_rate = if sp.night_growth && self.night { 2.0 } else { 1.0 };
         self.growth += dt as f64 * growth_rate;
         if self.form.is_none() {
             let neglected = self.hunger < 25.0
@@ -763,14 +760,8 @@ impl Pet {
         self.happy += dt * rain_joy;
         if self.asleep {
             self.energy += dt * 100.0 / 600.0;
-            if self.lights_on {
-                // Hard to sleep with the lights on.
-                self.happy -= dt * 100.0 / 600.0;
-            }
         } else {
-            // Pets tire twice as fast at night.
-            let bedtime = if self.night { 2.0 } else { 1.0 };
-            self.energy -= dt * 100.0 / 7200.0 * tire_mul * bedtime;
+            self.energy -= dt * 100.0 / 7200.0 * tire_mul;
         }
         let mess = (self.poops + self.messes) as f32;
         self.hygiene -= dt * 100.0 / 4800.0 * dirt_mul + dt * mess * 100.0 / 1500.0 * decay;
@@ -816,13 +807,12 @@ impl Pet {
             self.health += dt * 100.0 / 1200.0 * sp.regen;
         }
 
-        // Sleep cycle. At night a pet is ready for bed well before it's
-        // exhausted.
-        let sleepy_below = if self.night { NIGHT_SLEEPY } else { 20.0 };
-        if !self.asleep && (self.energy <= 0.0 || (self.energy < sleepy_below && !self.lights_on)) {
+        // Sleep cycle. Pets go to bed when night falls and sleep until
+        // morning. By day, a tired pet naps until it's fully rested.
+        if !self.asleep && (self.night || self.energy < NAP_BELOW) {
             self.asleep = true;
             events.push(Event::FellAsleep);
-        } else if self.asleep && (self.energy >= 100.0 || (self.lights_on && self.energy > 60.0)) {
+        } else if self.asleep && !self.night && self.energy >= 100.0 {
             self.asleep = false;
             events.push(Event::WokeUp);
         }
@@ -917,12 +907,6 @@ impl Pet {
         self.messes = 0;
         self.hygiene = 100.0;
         ("Squeaky clean!".into(), Reaction::Cleaned)
-    }
-
-    pub fn toggle_lights(&mut self) -> (String, Reaction) {
-        self.lights_on = !self.lights_on;
-        let msg = if self.lights_on { "Lights on." } else { "Lights off." };
-        (msg.into(), Reaction::LightsChanged)
     }
 
     pub fn medicine(&mut self) -> (String, Reaction) {
@@ -1054,9 +1038,9 @@ mod tests {
     }
 
     #[test]
-    fn myconid_grows_faster_in_the_dark() {
+    fn myconid_grows_faster_at_night() {
         let mut p = as_species(Species::Myconid);
-        p.lights_on = false;
+        p.night = true;
         p.energy = 100.0;
         let mut ev = Vec::new();
         p.tick(60.0, &mut ev);
@@ -1077,31 +1061,50 @@ mod tests {
     }
 
     #[test]
-    fn pets_get_sleepy_at_night() {
+    fn pets_sleep_through_the_night() {
         let mut ev = Vec::new();
-        let mut day = as_species(Species::Orc);
-        day.energy = 50.0;
-        day.lights_on = false;
-        day.tick(1.0, &mut ev);
-        assert!(!day.asleep, "not tired enough to sleep in the daytime");
+        let mut p = as_species(Species::Orc);
+        p.energy = 100.0;
+        p.tick(1.0, &mut ev);
+        assert!(!p.asleep, "awake by day");
 
-        let mut night = as_species(Species::Orc);
-        night.energy = 50.0;
-        night.lights_on = false;
-        night.night = true;
-        night.tick(1.0, &mut ev);
-        assert!(night.asleep, "ready for bed at night");
-
-        // Awake pets tire faster at night.
-        let (mut a, mut b) = (as_species(Species::Orc), as_species(Species::Orc));
-        a.energy = 100.0;
-        b.energy = 100.0;
-        b.night = true;
-        for _ in 0..600 {
-            a.tick(1.0, &mut ev);
-            b.tick(1.0, &mut ev);
+        p.night = true;
+        p.tick(1.0, &mut ev);
+        assert!(p.asleep, "goes to bed when night falls, even when rested");
+        for _ in 0..900 {
+            p.tick(1.0, &mut ev);
         }
-        assert!(100.0 - b.energy > 1.9 * (100.0 - a.energy));
+        assert!(p.asleep, "sleeps all night");
+        assert_eq!(p.energy, 100.0);
+
+        p.night = false;
+        p.tick(1.0, &mut ev);
+        assert!(!p.asleep, "wakes in the morning");
+    }
+
+    #[test]
+    fn tired_pets_nap_by_day() {
+        let mut ev = Vec::new();
+        let mut p = as_species(Species::Orc);
+        p.energy = NAP_BELOW - 1.0;
+        p.tick(1.0, &mut ev);
+        assert!(p.asleep, "naps when tired");
+        p.tick(300.0, &mut ev);
+        assert!(p.asleep, "keeps napping until rested");
+        p.tick(300.0, &mut ev);
+        p.tick(1.0, &mut ev);
+        assert!(!p.asleep, "wakes once rested");
+    }
+
+    #[test]
+    fn sleeping_pets_can_still_be_treated() {
+        let mut p = as_species(Species::Orc);
+        p.asleep = true;
+        p.sick = true;
+        p.poops = 2;
+        assert_eq!(p.medicine().1, Reaction::Cured);
+        assert_eq!(p.clean().1, Reaction::Cleaned);
+        assert_eq!(p.feed().1, Reaction::Nothing);
     }
 
     #[test]

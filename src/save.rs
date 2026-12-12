@@ -261,7 +261,6 @@ mod tests {
         assert_eq!(pet.phase, Phase::Alive);
         assert_eq!(pet.name, "Plip");
         assert_eq!(pet.health, 100.0);
-        assert!(pet.lights_on);
     }
 
     #[test]

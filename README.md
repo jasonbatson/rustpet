@@ -82,8 +82,7 @@ enjoys the chaos, though.
 
 ### Myconid
 A walking mushroom with a spotted red cap. Myconids eat a little less, and
-**grow up twice as fast while the lights are off**, releasing spores into the
-night air.
+**grow up twice as fast at night**, releasing spores into the night air.
 *Forms: Myconid Sage (blue cap, beard and staff) · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores)*
 *Names: Spore, Morel, Puff, Truffle, Chanty, Shroom*
 
@@ -158,8 +157,7 @@ down.
 | 1 / F     | Feed   | +30 Food. Refused if it's already full. A poop follows a few minutes later |
 | 2 / P     | Play   | +25 Fun, costs some Energy, Food and Clean. Needs Energy and good health |
 | 3 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
-| 4 / L     | Light  | Toggles the lights. A tired pet only falls asleep in the dark          |
-| 5 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
+| 4 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
 | B         | 📖     | Open or close the Bestiary                                             |
 | G         | 🪦     | Open or close the Graveyard                                            |
@@ -169,16 +167,17 @@ down.
 
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
-or messy surroundings), or a sweat drop (sad or tired).
+or messy surroundings), or a sweat drop (sad).
 
 ### 4. Day and night
 The sky follows the clock, cycling once an hour: the first 15 minutes of every
 hour are **morning**, then **midday**, **dusk**, and finally **night**, with a
 moon and stars. The light fades gently into each new period.
 
-Pets get sleepy at night: they tire twice as fast, and once Energy is below
-70 they'll go to bed as soon as you turn the lights off (by day they wait
-until it's below 20). A sleepy pet shows a sweat-drop bubble until you do.
+Pets look after their own sleep. They go to bed when night falls and sleep
+until morning, and during the day a tired pet (Energy below 20) takes a nap
+until it's fully rested. You can't feed or play with a sleeping pet, but you
+can still clean up and give it meds.
 
 ### Seasons and weather
 The seasons follow the clock too, each lasting four hours: **spring**,
@@ -222,12 +221,6 @@ and a badge in the play area shows it whenever it isn't Normal.
 
 Debug speed only applies while the game is running; time away is caught up
 at Normal speed, and the clock snaps back to real time when you leave Debug.
-
-When Energy falls below 20, turn the lights off and your pet will curl up and
-sleep. If it hits zero it will pass out wherever it is. A sleeping pet wakes up
-when it's fully rested, or early if you turn the lights back on after it has
-recovered enough. Leaving the lights on while it sleeps makes it grumpy. You
-can't feed or play with a sleeping pet.
 
 ### 5. Watch for trouble
 - **Poop** builds up after meals (up to four piles) and makes the pet dirty
@@ -310,8 +303,7 @@ background, which stays unlocked for good:
 Open the picker with the picture icon or **S**. It shows a live thumbnail of
 each background you've unlocked; locked ones show as `???`, with a hint about
 how rare the monster is that unlocks them. Click a thumbnail to move your pet
-there. The picture icon flashes when a new background unlocks. Turning off the
-lights darkens any background.
+there. The picture icon flashes when a new background unlocks.
 
 ## Saving and time away
 

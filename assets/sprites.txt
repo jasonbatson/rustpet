@@ -243,16 +243,6 @@ oBBBBBBo
 oBBBBBo.
 oooooo..
 
-@ico_light
-..kkkk..
-.kKKKKk.
-kKKKKKKk
-kKKKKKKk
-.kKKKKk.
-..kkkk..
-...gg...
-...GG...
-
 @ico_book
 .oooooo
 oBbbbbo

@@ -20,15 +20,14 @@ const PLAY_H: f32 = 100.0;
 const GROUND_Y: f32 = 134.0;
 const MSG_Y: f32 = 153.0;
 const BTN_Y: f32 = 162.0;
-const BTN_W: f32 = 31.0;
+const BTN_W: f32 = 39.0;
 const BTN_H: f32 = 36.0;
 
-const BUTTONS: [(&str, &str, KeyCode, KeyCode); 5] = [
+const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
     ("FEED", "ico_feed", KeyCode::Key1, KeyCode::F),
     ("PLAY", "ico_play", KeyCode::Key2, KeyCode::P),
     ("CLEAN", "ico_clean", KeyCode::Key3, KeyCode::C),
-    ("LIGHT", "ico_light", KeyCode::Key4, KeyCode::L),
-    ("MEDS", "ico_meds", KeyCode::Key5, KeyCode::M),
+    ("MEDS", "ico_meds", KeyCode::Key4, KeyCode::M),
 ];
 
 /// Journal shortcuts in the top-left corner of the play area.
@@ -45,7 +44,7 @@ enum Screen {
 }
 
 fn button_rect(i: usize) -> Rect {
-    Rect::new(1.0 + i as f32 * 32.0, BTN_Y, BTN_W, BTN_H)
+    Rect::new(1.0 + i as f32 * (BTN_W + 1.0), BTN_Y, BTN_W, BTN_H)
 }
 
 struct Particle {
@@ -319,7 +318,6 @@ async fn main() {
                 0 => pet.feed(),
                 1 => pet.play(),
                 2 => pet.clean(),
-                3 => pet.toggle_lights(),
                 _ => pet.medicine(),
             };
             ui.react(result);
@@ -394,7 +392,7 @@ async fn main() {
                 Event::Prank => ui.say(format!("Crash! {} broke something.", pet.name)),
                 Event::Pooped => ui.say("Uh oh... a stinky surprise."),
                 Event::GotSick => ui.say(format!("{} is sick! Give meds.", pet.name)),
-                Event::FellAsleep => ui.say("Zzz..."),
+                Event::FellAsleep => ui.say(if pet.night { "Bedtime. Zzz..." } else { "Time for a nap. Zzz..." }),
                 Event::WokeUp => ui.say(format!("{} woke up!", pet.name)),
                 Event::Died => {
                     match pet.death {
@@ -516,7 +514,7 @@ fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         ui.spawn("sparkle", x, y, 0.0, -4.0, 0.6);
     }
     let spores = pet.look_key().and_then(|k| ui.art.look(&k)).is_some_and(|l| l.spores);
-    if alive && (spores || (pet.info().night_growth && !pet.lights_on)) && every(0.5) {
+    if alive && (spores || (pet.info().night_growth && pet.night)) && every(0.5) {
         let x = ui.pet_x + gen_range(-18.0, 16.0);
         ui.spawn("spore", x, GROUND_Y - 44.0, gen_range(-4.0, 4.0), gen_range(-10.0, -4.0), 2.0);
     }
@@ -721,10 +719,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
                     Some("meat")
                 } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
                     Some("poop")
-                } else if pet.happy < 25.0
-                    || pet.energy < 20.0
-                    || (pet.night && pet.lights_on && pet.energy < pet::NIGHT_SLEEPY)
-                {
+                } else if pet.happy < 25.0 {
                     Some("sweat")
                 } else {
                     None
@@ -772,13 +767,8 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         v.rect(0.0, PLAY_Y, VW, PLAY_H, tint);
     }
 
-    // Night or lights off: darken, then add a moon and stars on top.
-    if !pet.lights_on || tod == TimeOfDay::Night {
-        if !pet.lights_on {
-            v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(0.02, 0.03, 0.12, 0.62));
-        }
-    }
-    if outdoors && (!pet.lights_on || tod == TimeOfDay::Night) {
+    // Moon and stars on a night out of doors.
+    if outdoors && tod == TimeOfDay::Night {
         v.rect(132.0, PLAY_Y + 8.0, 8.0, 8.0, hex("f2eecf"));
         v.rect(135.0, PLAY_Y + 7.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
         for i in 0..14 {
@@ -852,15 +842,10 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
     for (i, (label, icon, _, _)) in BUTTONS.iter().enumerate() {
         let r = button_rect(i);
         let hover = r.contains(mouse.into());
-        let lit = i == 3 && !pet.lights_on;
         v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { hex("4a4a66") } else { hex("33334a") });
         v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
-        art.draw(v, icon, &["common"], r.x + 7.0, r.y + 4.0, 2.0, DrawOpts::default());
-        if lit {
-            // Bulb is off: grey it out.
-            v.rect(r.x + 7.0, r.y + 4.0, 16.0, 12.0, Color::new(0.1, 0.1, 0.2, 0.6));
-        }
+        art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
         text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if hover { white } else { hex("c0c0d0") });
         text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
     }
