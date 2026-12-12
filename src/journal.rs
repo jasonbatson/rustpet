@@ -5,7 +5,7 @@
 //! Recording is idempotent: `observe` can be called as often as you like and
 //! reports whether anything new was learned.
 
-use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Trait};
+use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Speed, Trait};
 use crate::save::{back_up, data_file, write_json};
 use crate::scenery::Scene;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,8 @@ pub struct Journal {
     pub graves: Vec<Grave>,
     /// Chosen play-area background (`None` is the Meadow).
     pub background: Scene,
+    /// Game speed setting.
+    pub speed: Speed,
 }
 
 impl Journal {

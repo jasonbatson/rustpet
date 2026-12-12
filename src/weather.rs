@@ -5,8 +5,8 @@
 //! weather is rolled afresh whenever the time of day changes (every 15
 //! minutes), with odds that depend on the season.
 
-use crate::art::View;
-use crate::pet::PERIOD_SECS;
+use crate::art::{hex, View};
+use crate::pet::{Species, TimeOfDay, PERIOD_SECS};
 use crate::scenery::{self, Scene};
 use macroquad::prelude::Color;
 
@@ -124,13 +124,17 @@ fn mix(x: u64) -> u64 {
 
 // ------------------------------------------------------------ drawing
 //
-// Both functions draw in play-area coordinates (scenery::W x scenery::H), and
-// do nothing in indoor scenes.
+// Everything is drawn in play-area coordinates (scenery::W x scenery::H).
+// Outdoors, the weather fills the whole scene. Indoors, the sky shows through
+// an opening (a hole in the roof or a barred window): rain and snow fall
+// through holes, daylight streams in, and lightning flashes through.
 
 const W: f32 = scenery::W;
 const H: f32 = scenery::H;
 /// Top of the ground, matching the scenery.
 const G: f32 = 82.0;
+/// In a hot scene, falling rain and snow turn to steam below this height.
+const STEAM_Y: f32 = 56.0;
 
 /// Deterministic pseudo-random number in 0..1.
 fn rnd(i: u32) -> f32 {
@@ -141,9 +145,90 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
     Color::new(r, g, b, a)
 }
 
-/// Seasonal ground cover, drawn behind the pet.
-pub fn draw_ground(v: &View, scene: Scene, season: Season) {
+/// About every other six-second window of a storm, a double flash.
+fn lightning(t: f32) -> bool {
+    let window = (t / 6.0).floor();
+    let into = t - window * 6.0;
+    rnd(window as u32 + 3000) < 0.5 && (into < 0.1 || (0.2..0.28).contains(&into))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A gap in the roof, at the top of the scene. Rain and snow fall through.
+    Hole,
+    /// A barred window in the wall.
+    Window,
+}
+
+/// Where an indoor scene opens onto the sky.
+struct Opening {
+    kind: Kind,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    /// Colour of the surrounding rock or stone frame.
+    rim: &'static str,
+    /// Rain and snow turn to steam on the way down.
+    hot: bool,
+}
+
+const fn hole(x: f32, w: f32, h: f32, rim: &'static str, hot: bool) -> Opening {
+    Opening { kind: Kind::Hole, x, y: 0.0, w, h, rim, hot }
+}
+
+const fn window(x: f32, y: f32, w: f32, h: f32, rim: &'static str) -> Opening {
+    Opening { kind: Kind::Window, x, y, w, h, rim, hot: false }
+}
+
+/// A crack in the cave roof.
+const CAVE: [Opening; 1] = [hole(62.0, 22.0, 6.0, "4a3a2e", false)];
+/// An air shaft above the mine's roof beam.
+const MINE: [Opening; 1] = [hole(110.0, 10.0, 8.0, "201c24", false)];
+/// A fissure high in the inferno's rock ceiling.
+const INFERNO: [Opening; 1] = [hole(72.0, 18.0, 5.0, "1a0606", true)];
+const CRYPT: [Opening; 1] = [window(72.0, 12.0, 16.0, 20.0, "5a5a6a")];
+const VAULT: [Opening; 2] = [window(58.0, 8.0, 10.0, 14.0, "4a4058"), window(92.0, 8.0, 10.0, 14.0, "4a4058")];
+
+fn openings(scene: Scene) -> &'static [Opening] {
+    match scene {
+        Some(Species::Goblin) => &CAVE,
+        Some(Species::Kobold) => &MINE,
+        Some(Species::Imp) => &INFERNO,
+        Some(Species::Skeleton) => &CRYPT,
+        Some(Species::Mimic) => &VAULT,
+        _ => &[],
+    }
+}
+
+/// The colour of the sky seen through an opening.
+fn sky_colour(tod: TimeOfDay, weather: Weather) -> Color {
+    let (r, g, b) = match tod {
+        TimeOfDay::Morning => (0.96, 0.72, 0.54),
+        TimeOfDay::Midday => (0.56, 0.80, 0.94),
+        TimeOfDay::Dusk => (0.54, 0.29, 0.48),
+        TimeOfDay::Night => (0.08, 0.10, 0.20),
+    };
+    let ((gr, gg, gb), k) = match weather {
+        Weather::Clear => ((r, g, b), 0.0),
+        Weather::Cloudy => ((0.55, 0.58, 0.64), 0.45),
+        Weather::Rain => ((0.36, 0.40, 0.48), 0.6),
+        Weather::Storm => ((0.16, 0.17, 0.23), 0.75),
+        Weather::Snow => ((0.78, 0.82, 0.88), 0.45),
+    };
+    let dark = if tod == TimeOfDay::Night { 0.3 } else { 1.0 };
+    let mix = |a: f32, b: f32| a + (b * dark - a) * k;
+    rgba(mix(r, gr), mix(g, gg), mix(b, gb), 1.0)
+}
+
+/// Seasonal ground cover outdoors, or the openings onto the sky indoors.
+/// Drawn behind the pet.
+pub fn draw_back(v: &View, scene: Scene, secs: u64, t: f32) {
+    let season = Season::at(secs);
     if !scenery::outdoors(scene) {
+        for o in openings(scene) {
+            draw_opening(v, o, TimeOfDay::at(secs), season, Weather::at(secs), t);
+        }
         return;
     }
     match season {
@@ -168,10 +253,143 @@ pub fn draw_ground(v: &View, scene: Scene, season: Season) {
     }
 }
 
-/// Sky tints, falling rain, snow, leaves or petals, and lightning. Drawn in
-/// front of the pet.
-pub fn draw_sky(v: &View, scene: Scene, season: Season, weather: Weather, t: f32) {
+fn draw_opening(v: &View, o: &Opening, tod: TimeOfDay, season: Season, weather: Weather, t: f32) {
+    let white = rgba(0.94, 0.96, 1.0, 1.0);
+    let rim = hex(o.rim);
+    v.rect(o.x, o.y, o.w, o.h, sky_colour(tod, weather));
+
+    // A few stars on a clear night.
+    if tod == TimeOfDay::Night && weather == Weather::Clear {
+        for i in 0..3 {
+            let x = o.x + 1.0 + (rnd(i + 40 + o.x as u32) * (o.w - 2.0)).floor();
+            let y = o.y + 1.0 + (rnd(i + 60 + o.x as u32) * (o.h - 3.0)).floor();
+            if (t * 0.7 + i as f32 * 2.1).sin() > -0.5 {
+                v.rect(x, y, 1.0, 1.0, rgba(1.0, 0.96, 0.75, 1.0));
+            }
+        }
+    }
+
+    // Rain or snow seen through the opening.
+    match weather {
+        Weather::Rain | Weather::Storm => {
+            for i in 0..(o.w as u32 / 2) {
+                let s = 110.0 + rnd(i + 200) * 40.0;
+                let y = o.y + ((rnd(i + 100) + t * s / H).fract() * (o.h - 2.0)).floor();
+                let x = o.x + (rnd(i + o.x as u32) * o.w - (y - o.y) * 0.25).rem_euclid(o.w);
+                v.rect(x, y, 1.0, 2.0, rgba(0.75, 0.82, 1.0, 0.7));
+            }
+        }
+        Weather::Snow => {
+            for i in 0..(o.w as u32 / 2) {
+                let s = 8.0 + rnd(i + 200) * 6.0;
+                let y = o.y + ((rnd(i + 100) + t * s / o.h.max(8.0)).fract() * (o.h - 1.0)).floor();
+                let x = o.x + (rnd(i + o.x as u32) * o.w + (t + i as f32).sin() * 2.0).rem_euclid(o.w - 1.0);
+                v.rect(x, y, 1.0, 1.0, white);
+            }
+        }
+        _ => {}
+    }
+    if weather == Weather::Storm && lightning(t) {
+        v.rect(o.x, o.y, o.w, o.h, rgba(1.0, 1.0, 0.95, 0.85));
+    }
+
+    match o.kind {
+        Kind::Window => {
+            // Stone frame, bars and sill.
+            v.rect(o.x - 1.0, o.y - 1.0, o.w + 2.0, 1.0, rim);
+            v.rect(o.x - 1.0, o.y, 1.0, o.h, rim);
+            v.rect(o.x + o.w, o.y, 1.0, o.h, rim);
+            let mut bx = o.x + 3.0;
+            while bx < o.x + o.w - 1.0 {
+                v.rect(bx, o.y, 1.0, o.h, rim);
+                bx += 4.0;
+            }
+            v.rect(o.x - 2.0, o.y + o.h, o.w + 4.0, 2.0, rim);
+            if season == Season::Winter {
+                // Snow on the sill and frost in the corners.
+                v.rect(o.x - 2.0, o.y + o.h - 1.0, o.w + 4.0, 1.0, white);
+                let frost = rgba(0.9, 0.95, 1.0, 0.6);
+                for (fx, fy) in [(o.x, o.y), (o.x + o.w - 2.0, o.y)] {
+                    v.rect(fx, fy, 2.0, 1.0, frost);
+                    v.rect(fx + if fx == o.x { 0.0 } else { 1.0 }, fy + 1.0, 1.0, 1.0, frost);
+                }
+            }
+        }
+        Kind::Hole => {
+            // Jagged rock around the gap.
+            v.rect(o.x - 1.0, o.y, 1.0, o.h, rim);
+            v.rect(o.x + o.w, o.y, 1.0, o.h, rim);
+            for i in 0..o.w as u32 {
+                let d = (rnd(i + o.x as u32 * 7) * 3.0).floor();
+                v.rect(o.x + i as f32, o.y + o.h - 1.0 - d, 1.0, d + 1.0, rim);
+                if season == Season::Winter && i % 3 != 1 {
+                    v.rect(o.x + i as f32, o.y + o.h - 1.0 - d, 1.0, 1.0, white);
+                }
+            }
+            draw_fall(v, o, season, weather, t);
+        }
+    }
+}
+
+/// Rain and snow falling through a hole in the roof, with puddles and drifts
+/// beneath it, or steam where it's hot.
+fn draw_fall(v: &View, o: &Opening, season: Season, weather: Weather, t: f32) {
+    let top = o.y + o.h;
+    let floor = if o.hot { STEAM_Y } else { G };
+    let (n, speed, col, len) = match weather {
+        Weather::Rain => (4, 80.0, rgba(0.6, 0.72, 0.95, 0.7), 2.0),
+        Weather::Storm => (7, 110.0, rgba(0.6, 0.72, 0.95, 0.7), 3.0),
+        Weather::Snow => (6, 10.0, rgba(0.94, 0.96, 1.0, 0.95), 1.0),
+        _ => (0, 0.0, rgba(0.0, 0.0, 0.0, 0.0), 0.0),
+    };
+    let base = o.x as u32 * 13;
+    for i in 0..n {
+        let s = speed * (0.8 + rnd(base + i + 300) * 0.4);
+        let frac = (rnd(base + i + 320) + t * s / (floor - top)).fract();
+        let y = top + frac * (floor - top - len);
+        let sway = if weather == Weather::Snow { (t * 1.3 + i as f32).sin() * 2.0 } else { 0.0 };
+        let x = o.x + 2.0 + (rnd(base + i + 340) * (o.w - 4.0)).floor() + sway;
+        v.rect(x, y, 1.0, len, col);
+        if !o.hot && weather.wet() && frac > 0.92 {
+            v.rect(x - 1.0, G - 1.0, 1.0, 1.0, col);
+            v.rect(x + 1.0, G - 1.0, 1.0, 1.0, col);
+        }
+    }
+
+    if o.hot {
+        // Anything that falls in hisses into steam.
+        if n > 0 {
+            for i in 0..5 {
+                let phase = (t * 0.5 + rnd(base + i + 400)).fract();
+                let x = o.x + rnd(base + i + 420) * o.w + (t * 1.7 + i as f32).sin() * 2.0;
+                let y = STEAM_Y + 2.0 - phase * 26.0;
+                v.rect(x, y, 2.0, 2.0, rgba(0.8, 0.8, 0.82, 0.45 * (1.0 - phase)));
+            }
+        }
+        return;
+    }
+    if weather.wet() {
+        // A puddle under the hole.
+        v.rect(o.x - 2.0, G, o.w + 4.0, 1.0, rgba(0.45, 0.55, 0.75, 0.7));
+        v.rect(o.x + 2.0, G + 1.0, o.w - 4.0, 1.0, rgba(0.45, 0.55, 0.75, 0.5));
+    } else if season == Season::Winter {
+        // A little drift of snow that has blown in.
+        v.rect(o.x, G - 1.0, o.w, 1.0, rgba(0.94, 0.96, 1.0, 1.0));
+        v.rect(o.x + 3.0, G - 2.0, o.w - 6.0, 1.0, rgba(0.94, 0.96, 1.0, 1.0));
+    }
+}
+
+/// Outdoors: tints, falling rain, snow, leaves or petals, and lightning.
+/// Indoors: daylight or moonlight streaming through the openings, and
+/// lightning flickering through. Drawn in front of the pet.
+pub fn draw_front(v: &View, scene: Scene, secs: u64, t: f32) {
+    let season = Season::at(secs);
+    let weather = Weather::at(secs);
     if !scenery::outdoors(scene) {
+        draw_beams(v, scene, TimeOfDay::at(secs), weather);
+        if weather == Weather::Storm && lightning(t) {
+            v.rect(0.0, 0.0, W, H, rgba(0.85, 0.9, 1.0, 0.18));
+        }
         return;
     }
 
@@ -229,12 +447,37 @@ pub fn draw_sky(v: &View, scene: Scene, season: Season, weather: Weather, t: f32
         v.rect(x, y, w, 1.0, rgba(r, g, b, 1.0));
     }
 
-    // Lightning: about every other six-second window, a double flash.
-    if weather == Weather::Storm {
-        let window = (t / 6.0).floor();
-        let into = t - window * 6.0;
-        if rnd(window as u32 + 3000) < 0.5 && (into < 0.1 || (0.2..0.28).contains(&into)) {
-            v.rect(0.0, 0.0, W, H, rgba(1.0, 1.0, 0.95, 0.55));
+    if weather == Weather::Storm && lightning(t) {
+        v.rect(0.0, 0.0, W, H, rgba(1.0, 1.0, 0.95, 0.55));
+    }
+}
+
+/// Shafts of light falling from each opening to the floor.
+fn draw_beams(v: &View, scene: Scene, tod: TimeOfDay, weather: Weather) {
+    let (r, g, b, strength) = match tod {
+        TimeOfDay::Morning => (1.0, 0.85, 0.6, 0.08),
+        TimeOfDay::Midday => (1.0, 1.0, 0.85, 0.1),
+        TimeOfDay::Dusk => (1.0, 0.6, 0.5, 0.06),
+        TimeOfDay::Night => (0.6, 0.7, 1.0, 0.04),
+    };
+    let alpha = strength
+        * match weather {
+            Weather::Clear => 1.0,
+            Weather::Cloudy | Weather::Snow => 0.6,
+            Weather::Rain => 0.4,
+            Weather::Storm => 0.2,
+        };
+    let col = rgba(r, g, b, alpha);
+    for o in openings(scene) {
+        let top = o.y + o.h + if o.kind == Kind::Window { 2.0 } else { 0.0 };
+        let (slant, widen) = if o.kind == Kind::Window { (0.35, 0.06) } else { (0.0, 0.12) };
+        for row in 0..(G - top) as i32 {
+            let row = row as f32;
+            let x0 = (o.x - row * widen + row * slant).max(0.0);
+            let x1 = (o.x + o.w + row * widen + row * slant).min(W);
+            if x1 > x0 {
+                v.rect(x0.round(), top + row, (x1 - x0).round(), 1.0, col);
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ use journal::Journal;
 use art::{hex, text, text_centered, Art, DrawOpts, PetSprite, View, VW};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
-use pet::{DeathCause, Event, Pet, Phase, Reaction, Stage, TimeOfDay};
+use pet::{DeathCause, Event, Pet, Phase, Reaction, Speed, Stage, TimeOfDay};
 use std::f32::consts::PI;
 use weather::{Season, Weather};
 
@@ -85,6 +85,11 @@ struct Ui {
     scene_glow: f32,
     /// Season and weather last frame, to announce changes.
     clock: Option<(Season, Weather)>,
+    /// The game clock (Unix seconds) that drives time of day, weather and
+    /// seasons. Real time, except at Debug speed, when it runs ahead.
+    now: u64,
+    /// How far the game clock has run ahead of real time.
+    clock_ahead: f64,
 }
 
 impl Ui {
@@ -197,9 +202,12 @@ async fn main() {
         book_glow: 0.0,
         scene_glow: 0.0,
         clock: None,
+        now: pet::now_secs(),
+        clock_ahead: 0.0,
     };
 
-    let mut pet = match save::load() {
+    let mut journal = Journal::load();
+    let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed) {
         Ok((p, away)) => {
             if p.phase == Phase::Dead {
                 ui.say("Your pet passed on while you were away...");
@@ -224,7 +232,6 @@ async fn main() {
         }
     };
 
-    let mut journal = Journal::load();
     if journal.observe(&pet) {
         journal.save();
     }
@@ -336,8 +343,24 @@ async fn main() {
             }
         }
 
+        // Game speed.
+        if is_key_pressed(KeyCode::T) {
+            journal.speed = journal.speed.next();
+            journal.save();
+            ui.say(format!("Speed: {}", journal.speed.name()));
+        }
+        let speed = journal.speed;
+        if speed == Speed::Debug {
+            ui.clock_ahead += dt as f64 * (speed.time_scale() - 1) as f64;
+        } else {
+            ui.clock_ahead = 0.0;
+        }
+        ui.now = pet::now_secs() + ui.clock_ahead as u64;
+
         // ------------------------------------------------------------ simulate
-        pet.set_clock(pet::now_secs());
+        pet.speed = speed;
+        pet.sheltered = !scenery::outdoors(journal.scene());
+        pet.set_clock(ui.now);
         let clock = (pet.season, pet.weather);
         if let Some((season, weather)) = ui.clock.filter(|&c| c != clock) {
             if season != pet.season {
@@ -347,7 +370,9 @@ async fn main() {
             }
         }
         ui.clock = Some(clock);
-        pet.tick(dt, &mut events);
+        for _ in 0..speed.time_scale() {
+            pet.tick(dt, &mut events);
+        }
         for e in events.drain(..) {
             match e {
                 Event::Hatched => {
@@ -581,7 +606,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
     // ------------------------------------------------------------ play area
     let play = v.sub(0.0, PLAY_Y, 1.0);
     scenery::draw(&play, scene, t);
-    weather::draw_ground(&play, scene, pet.season);
+    weather::draw_back(&play, scene, ui.now, t);
 
     // Poops, lined up from the right.
     for i in 0..pet.poops {
@@ -727,10 +752,12 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         }
     }
 
-    weather::draw_sky(&play, scene, pet.season, pet.weather, t);
+    weather::draw_front(&play, scene, ui.now, t);
 
     // Time of day: tint the scene, fading into each new period over a minute.
-    let now = pet::now_secs();
+    // Indoors, with torches and lanterns, it's half as strong.
+    let outdoors = scenery::outdoors(scene);
+    let now = ui.now;
     let tod = TimeOfDay::at(now);
     let prev = TimeOfDay::at(now + 3600 - pet::PERIOD_SECS);
     let fade = ((now % pet::PERIOD_SECS) as f32 / 60.0).min(1.0);
@@ -739,7 +766,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         a.r + (b.r - a.r) * fade,
         a.g + (b.g - a.g) * fade,
         a.b + (b.b - a.b) * fade,
-        a.a + (b.a - a.a) * fade,
+        (a.a + (b.a - a.a) * fade) * if outdoors { 1.0 } else { 0.5 },
     );
     if tint.a > 0.0 {
         v.rect(0.0, PLAY_Y, VW, PLAY_H, tint);
@@ -750,6 +777,8 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         if !pet.lights_on {
             v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(0.02, 0.03, 0.12, 0.62));
         }
+    }
+    if outdoors && (!pet.lights_on || tod == TimeOfDay::Night) {
         v.rect(132.0, PLAY_Y + 8.0, 8.0, 8.0, hex("f2eecf"));
         v.rect(135.0, PLAY_Y + 7.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
         for i in 0..14 {
@@ -779,6 +808,20 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
         art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
     }
 
+    // Speed badge, unless running at Normal speed.
+    if pet.speed != Speed::Normal {
+        let label = pet.speed.name().to_uppercase();
+        let w = art::text_width(&label) + 4.0;
+        let col = match pet.speed {
+            Speed::Relaxed => hex("5fc45a"),
+            Speed::Hardcore => hex("e0504a"),
+            _ => hex("f2c94c"),
+        };
+        v.rect(41.0, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
+        v.rect(42.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
+        text(v, &label, 43.0, PLAY_Y + 5.0, col);
+    }
+
     // Frame around the play area.
     v.rect(0.0, PLAY_Y - 1.0, VW, 1.0, hex("0d0d14"));
     v.rect(0.0, PLAY_Y + PLAY_H, VW, 1.0, hex("0d0d14"));
@@ -796,7 +839,7 @@ fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) 
             info.blurb.to_string(),
             pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
             format!("{}{} {}", shiny, pet.species.rarity(), info.name),
-            format!("{} {}", pet.season.name(), TimeOfDay::now().name()),
+            format!("{} {}", pet.season.name(), TimeOfDay::at(ui.now).name()),
             pet.weather.name().to_string(),
         ];
         facts[(t / 4.0) as usize % facts.len()].to_uppercase()

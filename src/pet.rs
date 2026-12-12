@@ -437,6 +437,12 @@ pub struct Pet {
     pub season: Season,
     #[serde(skip)]
     pub weather: Weather,
+    /// Whether the background is indoors, halving the weather's effects.
+    #[serde(skip)]
+    pub sheltered: bool,
+    /// The game speed setting, set from the journal.
+    #[serde(skip)]
+    pub speed: Speed,
     /// Why the pet died, once it has.
     pub death: Option<DeathCause>,
     /// Unix time of the last save.
@@ -455,6 +461,53 @@ pub fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// How fast the game runs. Chosen with the T key and kept in the journal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Speed {
+    /// Needs drain at half speed.
+    Relaxed,
+    #[default]
+    Normal,
+    /// Needs drain twice as fast.
+    Hardcore,
+    /// Everything, including the clock, runs ten times as fast. For testing.
+    Debug,
+}
+
+impl Speed {
+    pub fn name(self) -> &'static str {
+        match self {
+            Speed::Relaxed => "Relaxed",
+            Speed::Normal => "Normal",
+            Speed::Hardcore => "Hardcore",
+            Speed::Debug => "Debug 10x",
+        }
+    }
+
+    pub fn next(self) -> Speed {
+        match self {
+            Speed::Relaxed => Speed::Normal,
+            Speed::Normal => Speed::Hardcore,
+            Speed::Hardcore => Speed::Debug,
+            Speed::Debug => Speed::Relaxed,
+        }
+    }
+
+    /// How fast the needs meters drain, relative to Normal.
+    pub fn decay(self) -> f32 {
+        match self {
+            Speed::Relaxed => 0.5,
+            Speed::Hardcore => 2.0,
+            Speed::Normal | Speed::Debug => 1.0,
+        }
+    }
+
+    /// How many seconds of game time pass per real second.
+    pub fn time_scale(self) -> u32 {
+        if self == Speed::Debug { 10 } else { 1 }
+    }
 }
 
 /// The four quarters of every real-world hour.
@@ -483,10 +536,6 @@ impl TimeOfDay {
             2 => TimeOfDay::Dusk,
             _ => TimeOfDay::Night,
         }
-    }
-
-    pub fn now() -> TimeOfDay {
-        TimeOfDay::at(now_secs())
     }
 
     pub fn name(self) -> &'static str {
@@ -534,6 +583,8 @@ impl Pet {
             night: false,
             season: Season::Spring,
             weather: Weather::Clear,
+            sheltered: false,
+            speed: Speed::Normal,
             death: None,
             saved_at: now_secs(),
         }
@@ -669,28 +720,37 @@ impl Pet {
             boredom_mul *= 0.8;
         }
 
-        // Season and weather.
+        // Season and weather. A sheltered pet feels only half of each effect.
+        let exposure = if self.sheltered { 0.5 } else { 1.0 };
+        let feel = |mul: f32| 1.0 + (mul - 1.0) * exposure;
         if self.season == Season::Winter {
-            hunger_mul *= 1.2; // eating to keep warm
+            hunger_mul *= feel(1.2); // eating to keep warm
         }
         let slime = self.species == Species::Slime;
         let mut rain_joy = 0.0;
         if self.weather.wet() {
             if slime {
                 // Slimes love the rain.
-                boredom_mul = 0.0;
-                rain_joy = 100.0 / 1800.0;
+                boredom_mul *= feel(0.0);
+                rain_joy = 100.0 / 1800.0 * exposure;
             } else {
-                dirt_mul *= 1.3; // muddy
+                dirt_mul *= feel(1.3); // muddy
             }
         }
         if self.weather == Weather::Storm && !slime && !self.asleep {
-            boredom_mul *= 1.5; // scared of thunder
+            boredom_mul *= feel(1.5); // scared of thunder
         }
         if self.weather == Weather::Snow {
             // Cold weather is tiring; kobolds shiver the most.
-            tire_mul *= if self.species == Species::Kobold { 1.6 } else { 1.3 };
+            tire_mul *= feel(if self.species == Species::Kobold { 1.6 } else { 1.3 });
         }
+
+        // Game speed.
+        let decay = self.speed.decay();
+        hunger_mul *= decay;
+        boredom_mul *= decay;
+        dirt_mul *= decay;
+        tire_mul *= decay;
 
         // Rates are "points per second"; 100 / N empties a full bar in N seconds.
         let sleepy = if self.asleep { 0.4 } else { 1.0 };
@@ -713,9 +773,9 @@ impl Pet {
             self.energy -= dt * 100.0 / 7200.0 * tire_mul * bedtime;
         }
         let mess = (self.poops + self.messes) as f32;
-        self.hygiene -= dt * 100.0 / 4800.0 * dirt_mul + dt * mess * 100.0 / 1500.0;
+        self.hygiene -= dt * 100.0 / 4800.0 * dirt_mul + dt * mess * 100.0 / 1500.0 * decay;
         if self.has(Trait::Neat) {
-            self.happy -= dt * mess * 100.0 / 1800.0;
+            self.happy -= dt * mess * 100.0 / 1800.0 * decay;
         }
 
         if let Some(t) = self.poop_in.as_mut() {
@@ -751,7 +811,7 @@ impl Pet {
             .filter(|&&p| p)
             .count() as f32;
         if problems > 0.0 {
-            self.health -= dt * problems * 100.0 / 1800.0;
+            self.health -= dt * problems * 100.0 / 1800.0 * decay;
         } else {
             self.health += dt * 100.0 / 1200.0 * sp.regen;
         }
@@ -1060,6 +1120,52 @@ mod tests {
         o.weather = Weather::Rain;
         o.tick(60.0, &mut ev);
         assert!(o.happy < 50.0);
+    }
+
+    #[test]
+    fn shelter_halves_weather_effects() {
+        let mut ev = Vec::new();
+        let drain = |sheltered: bool, weather: Weather| {
+            let mut p = as_species(Species::Kobold);
+            p.energy = 100.0;
+            p.weather = weather;
+            p.sheltered = sheltered;
+            p.tick(60.0, &mut Vec::new());
+            100.0 - p.energy
+        };
+        let clear = drain(false, Weather::Clear);
+        assert!((drain(false, Weather::Snow) / clear - 1.6).abs() < 1e-3);
+        assert!((drain(true, Weather::Snow) / clear - 1.3).abs() < 1e-3);
+        assert!((drain(true, Weather::Clear) - clear).abs() < 1e-4);
+
+        // Slimes still enjoy the rain indoors, just less.
+        let mut out = as_species(Species::Slime);
+        let mut inside = as_species(Species::Slime);
+        for p in [&mut out, &mut inside] {
+            p.happy = 50.0;
+            p.energy = 100.0;
+            p.weather = Weather::Rain;
+        }
+        inside.sheltered = true;
+        out.tick(60.0, &mut ev);
+        inside.tick(60.0, &mut ev);
+        assert!(out.happy > inside.happy);
+    }
+
+    #[test]
+    fn speed_scales_decay() {
+        let hunger_after = |speed: Speed| {
+            let mut p = as_species(Species::Orc);
+            p.hunger = 100.0;
+            p.energy = 100.0;
+            p.speed = speed;
+            p.tick(60.0, &mut Vec::new());
+            100.0 - p.hunger
+        };
+        let normal = hunger_after(Speed::Normal);
+        assert!((hunger_after(Speed::Relaxed) / normal - 0.5).abs() < 1e-3);
+        assert!((hunger_after(Speed::Hardcore) / normal - 2.0).abs() < 1e-3);
+        assert_eq!(Speed::Debug.time_scale(), 10);
     }
 
     #[test]

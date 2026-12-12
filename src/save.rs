@@ -25,7 +25,7 @@
 //!   a random `id` (a default). The bestiary and graveyard are stored
 //!   separately, in `journal.json` (see `journal.rs`).
 
-use crate::pet::{now_secs, Pet, Trait, MAX_OFFLINE};
+use crate::pet::{now_secs, Pet, Speed, Trait, MAX_OFFLINE};
 use serde_json::Value;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -145,7 +145,9 @@ pub fn back_up(path: &Path) -> Option<PathBuf> {
 ///
 /// If the file is damaged or from a newer version, it is renamed to
 /// `save.json.bak-<time>` first, so it is never overwritten.
-pub fn load() -> Result<(Pet, u64), LoadError> {
+/// Load the pet and catch up on the time it was away. `sheltered` and
+/// `speed` come from the journal and apply while catching up.
+pub fn load(sheltered: bool, speed: Speed) -> Result<(Pet, u64), LoadError> {
     let path = save_path();
     let data = match std::fs::read(&path) {
         Ok(d) => d,
@@ -160,6 +162,9 @@ pub fn load() -> Result<(Pet, u64), LoadError> {
         }
     })?;
 
+    pet.sheltered = sheltered;
+    // Debug speed only speeds up the running game, not time away.
+    pet.speed = if speed == Speed::Debug { Speed::Normal } else { speed };
     let away = now_secs().saturating_sub(pet.saved_at).min(MAX_OFFLINE);
     let mut sink = Vec::new();
     for i in 0..away {

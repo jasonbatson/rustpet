@@ -164,6 +164,7 @@ down.
 | B         | 📖     | Open or close the Bestiary                                             |
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |
+| T         |        | Change the game speed (see [Game speed](#game-speed))                  |
 | Esc       |        | Close the open journal screen; otherwise save and quit                 |
 
 When your pet needs something, a **thought bubble** pops up over its head,
@@ -192,7 +193,7 @@ the season:
 | Autumn | Often cloudy or rainy                     | Falling leaves                  |
 | Winter | Snow, or cold and grey                    | Snow on the ground              |
 
-Weather affects your pet wherever it lives:
+Weather affects your pet:
 
 - **Rain** and **storms** make pets muddy, so they get dirty faster.
 - **Storms** frighten pets, so they get unhappy faster while awake.
@@ -200,8 +201,27 @@ Weather affects your pet wherever it lives:
 - **Winter** makes pets hungrier as they eat to keep warm.
 - **Slimes love the rain**: instead of getting bored, they get happier.
 
-Rain, snow, leaves and lightning only show in outdoor backgrounds; the cave,
-mine, crypt, inferno and vault are sheltered.
+The cave, mine, crypt, inferno and vault are **indoors**. A pet living there
+is sheltered and feels only half of each effect (a slime enjoys the rain half
+as much, too). You can still see what's going on outside: the sky shows
+through a crack in the cave roof, an air shaft in the mine, a fissure in the
+inferno's ceiling, and barred windows in the crypt and vault. Daylight and
+moonlight stream in, rain drips into puddles, snow drifts in (or hisses into
+steam in the inferno), and lightning flickers through.
+
+### Game speed
+Press **T** to cycle through the speeds. Your choice is kept in the journal,
+and a badge in the play area shows it whenever it isn't Normal.
+
+| Speed     | Effect                                                                |
+|-----------|-----------------------------------------------------------------------|
+| Relaxed   | Needs drain at half speed                                             |
+| Normal    | As described above                                                    |
+| Hardcore  | Needs drain twice as fast                                             |
+| Debug 10x | Everything runs ten times as fast, including the clock that drives the time of day, weather and seasons. Meant for testing |
+
+Debug speed only applies while the game is running; time away is caught up
+at Normal speed, and the clock snaps back to real time when you leave Debug.
 
 When Energy falls below 20, turn the lights off and your pet will curl up and
 sleep. If it hits zero it will pass out wherever it is. A sleeping pet wakes up
