@@ -89,7 +89,7 @@ around, a bone it chews, a bed it naps in. These add life to idle moments.
 
 ## 3. Atmosphere and presentation
 
-### Sound and music (M)
+### ~~Sound and music (M)~~ ✅ Done
 macroquad's audio feature is currently turned off. Possible additions:
 - Short chiptune sounds for button presses, eating, hatching, poop, and alerts
 - A gentle alert beep when the pet needs something (the classic Tamagotchi beep)
@@ -98,11 +98,11 @@ macroquad's audio feature is currently turned off. Possible additions:
 Sounds can be generated in code (square waves) to keep the "no asset files"
 approach.
 
-### Real day/night cycle (S)
+### ~~Real day/night cycle (S)~~ ✅ Done
 Tie the sky colour to the computer's clock: dawn, day, dusk, and night. Pets
 could get sleepy around their bedtime instead of only when Energy is low.
 
-### Weather and seasons (M)
+### ~~Weather and seasons (M)~~ ✅ Done
 Rain, snow in winter, falling leaves in autumn. Monsters could react, for
 example a Slime enjoying the rain or a Kobold shivering in snow.
 
@@ -140,13 +140,15 @@ Currently a pet can die while the game is closed. Possible options:
 - A **"Daycare"** button that pauses decay while you're away (perhaps at a coin
   cost)
 
-### Difficulty / speed settings (S)
+### ~~Difficulty / speed settings (S)~~ ✅ Done
 Relaxed (slow decay), Normal, and Hardcore (fast decay, deaths are permanent).
 A **Debug speed** mode (10× time) would also make testing easier.
 
-### Settings menu (M)
+### ~~Settings menu (M)~~ ✅ Done
 Volume, difficulty, window scale, and a confirm-before-new-egg option. Save it
 next to the pet data.
+
+*Done for sound, game speed and background; window scale and confirm-before-new-egg are not.*
 
 ### Desktop integration (S)
 - An `install` Makefile target that copies the binary to `~/.local/bin`
@@ -154,8 +156,10 @@ next to the pet data.
   RustPet appears in the KDE application launcher
 - An Arch `PKGBUILD`, to install with `makepkg -si`
 
-### Stats and history screen (S)
+### ~~Stats and history screen (S)~~ ✅ Done
 Show the current pet's age, times fed, care mistakes, and favourite food.
+
+*Done as lifetime totals, causes of death and recent pets; per-pet figures and favourite food are not.*
 
 ---
 
