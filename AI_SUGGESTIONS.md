@@ -1,0 +1,230 @@
+# AI Suggestions for RustPet
+
+Ideas for features and improvements. They're grouped by theme, and each one has
+a rough size estimate:
+**S** = an evening, **M** = a weekend, **L** = a bigger project.
+
+The "Where to start" section at the end lists a few good first picks.
+
+---
+
+## 1. Monsters and growth
+
+### Evolution branches based on care (M)
+Right now a baby simply grows into an adult. Digimon-style branching would make
+how you care for the pet matter:
+- A well-cared-for Goblin becomes a **Goblin Chieftain** (crown, cape).
+- A neglected Goblin becomes a **Gremlin** (scruffy, mischievous).
+- A Goblin that plays a lot becomes a **Goblin Shaman** (staff, war paint).
+
+Track a few hidden counters such as care mistakes, total play, and time spent
+dirty or hungry, then choose the form when the pet grows up. Each species needs
+2–3 extra sprites.
+
+### More life stages (S–M)
+Add a **Teen** stage between Baby and Adult, and maybe an **Elder** stage after
+a few days. Elders could move more slowly and sleep more. That gives a natural
+end to a life besides neglect.
+
+### More species (S each)
+The sprite format makes new monsters cheap to add. Good candidates:
+- **Skeleton**: doesn't need food, but gets "dusty" quickly
+- **Imp**: mischievous, sometimes knocks things over
+- **Mimic**: disguised as a chest, a very rare hatch
+- **Mushroom-folk (Myconid)**: grows faster in the dark
+- **Baby Dragon**: legendary, about 1% chance, with special needs
+
+### Shiny and colour variants (S)
+Give each hatch a small chance (say 1 in 50) of using an alternate palette,
+such as a golden Goblin or a pink Slime. Show a sparkle when it hatches. The
+palette system already supports this.
+
+### Personality traits (M)
+Roll one trait at hatch time, such as Glutton, Lazy, Playful or Neat, on top of
+the species temperament. Two Goblins would then behave differently.
+
+---
+
+## 2. Gameplay depth
+
+### Food variety (M)
+Replace the single Feed button with a small menu:
+- **Meat**: lots of Food
+- **Fruit**: less Food, a little Health
+- **Sweets**: lots of Fun, but feeding too many causes weight gain or a sick
+  tummy
+- **Species favourites**: Trolls love rocks, Slimes love jelly
+
+Add a **Weight** stat so overfeeding has a cost, as in the original Tamagotchi.
+
+### Mini-games for Play (M–L)
+Make Play an actual game instead of an instant boost:
+- **Guess the direction**: will the pet go left or right? (the Tamagotchi classic)
+- **Catch**: move the pet to catch falling food or coins
+- **Rock-Paper-Club**: rock-paper-scissors with a fantasy twist
+- **Whack-a-Rat**: tap rats that pop out of holes
+
+Better scores give more Fun, and winning earns coins.
+
+### Discipline and attention calls (M)
+Sometimes the pet asks for attention when it doesn't really need anything
+(a fake call). Scolding it then builds a **Discipline** stat. A
+well-disciplined pet refuses food less often and is more likely to evolve into
+a better form. Missing real calls counts as a care mistake.
+
+### Training and stats (L)
+Add RPG stats (Strength, Speed, Magic) that rise through training mini-games.
+This sets up battles (see Section 5) and makes the RPG-monster theme matter.
+
+### Coins and a shop (M)
+Earn coins from mini-games, or slowly over time while the pet is happy. Spend
+them on food, toys, medicine, decorations, and hats. Limited Meds would make
+sickness more serious.
+
+### Toys and items (S–M)
+Put items in the play area that the pet uses on its own: a ball it kicks
+around, a bone it chews, a bed it naps in. These add life to idle moments.
+
+---
+
+## 3. Atmosphere and presentation
+
+### Sound and music (M)
+macroquad's audio feature is currently turned off. Possible additions:
+- Short chiptune sounds for button presses, eating, hatching, poop, and alerts
+- A gentle alert beep when the pet needs something (the classic Tamagotchi beep)
+- An optional looping background tune, with a mute toggle
+
+Sounds can be generated in code (square waves) to keep the "no asset files"
+approach.
+
+### Real day/night cycle (S)
+Tie the sky colour to the computer's clock: dawn, day, dusk, and night. Pets
+could get sleepy around their bedtime instead of only when Energy is low.
+
+### Weather and seasons (M)
+Rain, snow in winter, falling leaves in autumn. Monsters could react, for
+example a Slime enjoying the rain or a Kobold shivering in snow.
+
+### More animations (M)
+- A proper 2-frame walk cycle (it's currently a bob)
+- Expressions such as happy eyes, angry brows, and a sad mouth, swapped in by mood
+- Species-specific idle animations: the Slime squishes, the Troll scratches its
+  head, the Kobold wags its tail
+- A hatching sequence where shell pieces fly off
+
+### Backgrounds per species (S)
+Goblins in a cave, Orcs in a war camp, Slimes in a swamp, Trolls under a
+bridge, Kobolds in a mine. Alternatively, the player could choose the scenery
+or buy it in the shop.
+
+### Hats and cosmetics (S–M)
+A 16×16 overlay sprite drawn on top of the pet. Cheap to add and very
+charming.
+
+---
+
+## 4. Quality of life
+
+### Desktop notifications (S)
+Send a KDE notification (with `notify-send` or the `notify-rust` crate) when the
+pet becomes hungry, sick, or poops while the window is minimised.
+
+### System tray / "desk pet" mode (M–L)
+A tiny always-on-top window, or a tray icon that changes when the pet needs
+care. This fits the "pet in your pocket" idea well.
+
+### Background caretaker / offline rules (S)
+Currently a pet can die while the game is closed. Possible options:
+- A gentler mode where offline time can't reduce Health below 10%
+- A **"Daycare"** button that pauses decay while you're away (perhaps at a coin
+  cost)
+
+### Difficulty / speed settings (S)
+Relaxed (slow decay), Normal, and Hardcore (fast decay, deaths are permanent).
+A **Debug speed** mode (10× time) would also make testing easier.
+
+### Settings menu (M)
+Volume, difficulty, window scale, and a confirm-before-new-egg option. Save it
+next to the pet data.
+
+### Desktop integration (S)
+- An `install` Makefile target that copies the binary to `~/.local/bin`
+- A `.desktop` file and a pixel-art app icon (generated from the egg sprite) so
+  RustPet appears in the KDE application launcher
+- An Arch `PKGBUILD`, to install with `makepkg -si`
+
+### Stats and history screen (S)
+Show the current pet's age, times fed, care mistakes, and favourite food.
+
+---
+
+## 5. Long-term goals and collection
+
+### Monster Journal / Bestiary (M)
+Record every species and evolution you've raised, with silhouettes for ones you
+haven't found yet. This gives players a reason to raise another egg.
+
+### Graveyard / Hall of Fame (S)
+Remember past pets with their name, species, age at death, and cause. It works
+well with the existing gravestone sprite.
+
+### Achievements (S–M)
+"Raised a Troll to adulthood", "Hatched a shiny", "Zero care mistakes for a
+day", "Cleaned 100 poops".
+
+### Breeding / legacy eggs (L)
+An elder pet can leave behind an egg that inherits part of its palette or a
+trait, linking one generation to the next.
+
+### Battles and adventures (L)
+Use the trained RPG stats (Section 2) for:
+- **Turn-based battles** against wild monsters
+- **Expeditions**: send your pet on a timed adventure to bring back loot or
+  coins, at some risk of injury
+- **Local multiplayer**: share a pet file with a friend and battle each other's
+  pets
+
+---
+
+## 6. Technical improvements
+
+### Split up `main.rs` (S)
+Move drawing, input, and animation into separate modules such as `ui.rs`,
+`scene.rs`, and `input.rs` before adding more features.
+
+### Data-driven species (M)
+Move species stats, names, and blurbs out of code and into a text file next to
+`sprites.txt`. New monsters could then be added without recompiling, or by
+mods.
+
+### ~~Versioned save format (S)~~ ✅ Done
+Add a `version` field to `save.json` and use `#[serde(default)]` on new fields,
+so adding features doesn't break existing saves. **Do this before changing the
+save structure.**
+
+### Faster offline catch-up (S)
+The game currently simulates time away one second at a time (up to 43,200
+steps). That's fine now, but a larger step such as 10 seconds would keep load
+times fast once the simulation gets more complex.
+
+### More tests (S)
+Tests for evolution branches, the sleep/wake rules, sickness odds (with a fixed
+random seed), and save/load round-trips.
+
+### CI (S)
+A GitHub Actions workflow running `make test` and `cargo clippy` on each push.
+`make publish` could also upload the tarball as a release.
+
+---
+
+## Where to start
+
+If you want the most improvement for the least effort, start here:
+
+1. ~~**Versioned saves** (S): makes every later change safe.~~ ✅ Done
+2. **Sound effects** (M): the biggest boost to the "real Tamagotchi" feel.
+3. **Evolution branches** (M): makes good care matter, and gives a reason to
+   replay.
+4. **Desktop notifications** (S): you won't miss a hungry pet.
+5. **Shiny variants** (S): cheap, fun, and a reason to collect.

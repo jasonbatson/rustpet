@@ -1,0 +1,204 @@
+//! Save file handling.
+//!
+//! The pet is stored as JSON in `$XDG_DATA_HOME/rustpet/save.json`
+//! (normally `~/.local/share/rustpet/save.json`). Every save carries a
+//! `"version"` number so later releases can read older files.
+//!
+//! ## Changing the save format
+//!
+//! 1. **Adding a field** with a sensible starting value: just add it to `Pet`.
+//!    `#[serde(default)]` fills it in from `Pet::new_egg()` when loading an
+//!    older file. No version bump is needed.
+//! 2. **Renaming, removing, or reinterpreting a field**, or a new field whose
+//!    value depends on old data: bump `SAVE_VERSION` and add a step to
+//!    `migrate()` that rewrites the JSON from the previous version.
+//!
+//! Version history:
+//! - 0: first release, no `"version"` field.
+//! - 1: adds the `"version"` field. No other changes.
+
+use crate::pet::{now_secs, Pet, MAX_OFFLINE};
+use serde_json::Value;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// The save format version this build writes.
+pub const SAVE_VERSION: u32 = 1;
+
+#[derive(Debug)]
+pub enum LoadError {
+    /// No save file yet: a first run.
+    Missing,
+    /// The file exists but can't be read or parsed.
+    Corrupt(String),
+    /// The file was written by a newer version of the game.
+    TooNew(u32),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            LoadError::Missing => write!(f, "no save file"),
+            LoadError::Corrupt(e) => write!(f, "save file is damaged: {e}"),
+            LoadError::TooNew(v) => write!(
+                f,
+                "save file is version {v}, but this build only understands up to {SAVE_VERSION}"
+            ),
+        }
+    }
+}
+
+pub fn save_path() -> PathBuf {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("rustpet").join("save.json")
+}
+
+/// Upgrade a save's JSON from version `from` to `SAVE_VERSION`, one step at a time.
+fn migrate(mut v: Value, from: u32) -> Result<Value, LoadError> {
+    let obj = v
+        .as_object_mut()
+        .ok_or_else(|| LoadError::Corrupt("not a JSON object".into()))?;
+    for version in from..SAVE_VERSION {
+        match version {
+            // 0 -> 1: only the version field was added.
+            0 => {}
+            // Add future steps here, e.g.
+            // 1 => { obj.insert("weight".into(), Value::from(50)); }
+            _ => unreachable!("missing migration from save version {version}"),
+        }
+    }
+    obj.insert("version".into(), Value::from(SAVE_VERSION));
+    Ok(v)
+}
+
+/// Parse save file contents of any supported version.
+pub fn parse(data: &[u8]) -> Result<Pet, LoadError> {
+    let raw: Value = serde_json::from_slice(data).map_err(|e| LoadError::Corrupt(e.to_string()))?;
+    let version = match raw.get("version") {
+        None => 0,
+        Some(v) => v
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| LoadError::Corrupt("bad version field".into()))?,
+    };
+    if version > SAVE_VERSION {
+        return Err(LoadError::TooNew(version));
+    }
+    let upgraded = migrate(raw, version)?;
+    serde_json::from_value(upgraded).map_err(|e| LoadError::Corrupt(e.to_string()))
+}
+
+/// Move an unusable save out of the way so starting a new egg can't overwrite
+/// it. Returns where it went.
+fn back_up(path: &Path) -> Option<PathBuf> {
+    let dest = path.with_extension(format!("json.bak-{}", now_secs()));
+    std::fs::rename(path, &dest).ok().map(|_| dest)
+}
+
+/// Load the saved pet and catch it up on the time that passed while the game
+/// was closed. Returns the pet and how many seconds were simulated.
+///
+/// If the file is damaged or from a newer version, it is renamed to
+/// `save.json.bak-<time>` first, so it is never overwritten.
+pub fn load() -> Result<(Pet, u64), LoadError> {
+    let path = save_path();
+    let data = match std::fs::read(&path) {
+        Ok(d) => d,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(LoadError::Missing),
+        Err(e) => return Err(LoadError::Corrupt(e.to_string())),
+    };
+    let mut pet = parse(&data).inspect_err(|e| {
+        eprintln!("rustpet: {e}");
+        match back_up(&path) {
+            Some(dest) => eprintln!("rustpet: old save kept at {}", dest.display()),
+            None => eprintln!("rustpet: could not back up {}", path.display()),
+        }
+    })?;
+
+    let away = now_secs().saturating_sub(pet.saved_at).min(MAX_OFFLINE);
+    let mut sink = Vec::new();
+    for _ in 0..away {
+        pet.tick(1.0, &mut sink);
+        sink.clear();
+    }
+    Ok((pet, away))
+}
+
+impl Pet {
+    /// Write the pet to disk atomically (write a temp file, then rename).
+    pub fn save(&mut self) {
+        self.saved_at = now_secs();
+        self.version = SAVE_VERSION;
+        let path = save_path();
+        let result = std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| {
+            let tmp = path.with_extension("json.tmp");
+            std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap())?;
+            std::fs::rename(tmp, &path)
+        });
+        if let Err(e) = result {
+            eprintln!("rustpet: could not save to {}: {e}", path.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pet::{Phase, Species};
+
+    /// A save written by the first release (version 0, no "version" field).
+    const V0_SAVE: &str = r#"{
+        "phase": "Alive", "species": "Orc", "name": "Grukk", "egg_left": 0.0,
+        "age": 1500.0, "hunger": 20.0, "happy": 60.0, "energy": 70.0,
+        "hygiene": 40.0, "health": 80.0, "sick": true, "poops": 2,
+        "poop_in": null, "asleep": false, "lights_on": true, "saved_at": 1700000000
+    }"#;
+
+    #[test]
+    fn loads_version_0_save() {
+        let pet = parse(V0_SAVE.as_bytes()).unwrap();
+        assert_eq!(pet.version, SAVE_VERSION);
+        assert_eq!(pet.species, Species::Orc);
+        assert_eq!(pet.name, "Grukk");
+        assert_eq!(pet.poops, 2);
+        assert!(pet.sick);
+    }
+
+    #[test]
+    fn round_trip() {
+        let mut pet = parse(V0_SAVE.as_bytes()).unwrap();
+        pet.version = SAVE_VERSION;
+        let json = serde_json::to_vec(&pet).unwrap();
+        let back = parse(&json).unwrap();
+        assert_eq!(back.version, SAVE_VERSION);
+        assert_eq!(back.name, pet.name);
+        assert_eq!(back.hunger, pet.hunger);
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let pet = parse(br#"{"version": 1, "phase": "Alive", "species": "Slime", "name": "Plip"}"#).unwrap();
+        assert_eq!(pet.phase, Phase::Alive);
+        assert_eq!(pet.name, "Plip");
+        assert_eq!(pet.health, 100.0);
+        assert!(pet.lights_on);
+    }
+
+    #[test]
+    fn rejects_newer_version() {
+        let data = format!(r#"{{"version": {}, "phase": "Egg"}}"#, SAVE_VERSION + 1);
+        assert!(matches!(parse(data.as_bytes()), Err(LoadError::TooNew(_))));
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert!(matches!(parse(b"not json"), Err(LoadError::Corrupt(_))));
+        assert!(matches!(parse(b"[1, 2]"), Err(LoadError::Corrupt(_))));
+        assert!(matches!(parse(br#"{"version": "one"}"#), Err(LoadError::Corrupt(_))));
+        assert!(matches!(parse(br#"{"species": "Dragon"}"#), Err(LoadError::Corrupt(_))));
+    }
+}
