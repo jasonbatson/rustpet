@@ -193,7 +193,7 @@ Use the trained RPG stats (Section 2) for:
 
 ## 6. Technical improvements
 
-### Split up `main.rs` (S)
+### ~~Split up `main.rs` (S)~~ ✅ Done
 Move drawing, input, and animation into separate modules such as `ui.rs`,
 `scene.rs`, and `input.rs` before adding more features.
 

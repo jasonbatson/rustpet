@@ -1,0 +1,357 @@
+//! Drawing the play area.
+
+use crate::art::{self, hex, text, text_centered, DrawOpts, PetSprite, View, VW};
+use crate::pet::{self, Pet, Phase, Reaction, Speed, Stage, TimeOfDay};
+use crate::scenery;
+use crate::ui::*;
+use crate::weather::{self, Weather};
+use macroquad::prelude::*;
+use std::f32::consts::PI;
+
+/// Overlay colour for each time of day.
+pub fn sky_tint(tod: TimeOfDay) -> Color {
+    match tod {
+        TimeOfDay::Morning => Color::new(1.0, 0.72, 0.45, 0.14),
+        TimeOfDay::Midday => Color::new(1.0, 1.0, 0.9, 0.0),
+        TimeOfDay::Dusk => Color::new(0.6, 0.22, 0.38, 0.3),
+        TimeOfDay::Night => Color::new(0.02, 0.03, 0.12, 0.45),
+    }
+}
+
+/// The most urgent thing the pet needs, as a thought-bubble icon.
+pub fn need(pet: &Pet) -> Option<&'static str> {
+    if pet.phase != Phase::Alive || pet.asleep {
+        None
+    } else if pet.sick {
+        Some("skull")
+    } else if pet.hunger < 25.0 {
+        Some("meat")
+    } else if pet.poops + pet.messes > 0 || pet.hygiene < 25.0 {
+        Some("poop")
+    } else if pet.happy < 25.0 {
+        Some("sweat")
+    } else {
+        None
+    }
+}
+
+/// Compact age: minutes, then hours, then days.
+pub fn fmt_age(secs: f64) -> String {
+    let m = (secs / 60.0) as u64;
+    match m {
+        0..60 => format!("{m}m"),
+        60..1440 => format!("{}h", m / 60),
+        _ => format!("{}d", m / 1440),
+    }
+}
+
+pub fn bar_color(v: f32) -> Color {
+    if v > 50.0 {
+        hex("5fc45a")
+    } else if v > 25.0 {
+        hex("e8c547")
+    } else {
+        hex("e0504a")
+    }
+}
+
+pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) {
+    let t = get_time() as f32;
+    let art = &ui.art;
+    clear_background(hex("0d0d14"));
+    v.rect(0.0, 0.0, VW, art::VH, hex("1d1d2b"));
+
+    // ------------------------------------------------------------ header
+    let white = hex("f0f0f0");
+    let dim = hex("8a8aa0");
+    match pet.phase {
+        Phase::Egg => {
+            text(v, "A MYSTERIOUS EGG", 4.0, 4.0, white);
+            text(v, &format!("HATCHING IN {:.0}S", pet.egg_left.max(0.0).ceil()), 4.0, 14.0, dim);
+            text(v, "CLICK THE EGG TO WARM IT UP", 4.0, 24.0, dim);
+            text(v, "WHAT MONSTER WILL IT BE?", 4.0, 34.0, dim);
+        }
+        _ => {
+            let star = if pet.shiny { "*" } else { "" };
+            let title = format!("{} THE {}{}", pet.name, pet.title(), star);
+            text(v, &title, 4.0, 3.0, if pet.shiny { hex("f2c94c") } else { white });
+            let stage = if pet.phase == Phase::Dead {
+                "RIP".to_string()
+            } else {
+                format!("{} {}", pet.stage().name(), fmt_age(pet.age)).to_uppercase()
+            };
+            text(v, &stage, VW - 4.0 - art::text_width(&stage), 3.0, dim);
+            let stats = [
+                ("FOOD", pet.hunger),
+                ("FUN", pet.happy),
+                ("ENERGY", pet.energy),
+                ("CLEAN", pet.hygiene),
+                ("HEALTH", pet.health),
+            ];
+            for (i, (label, val)) in stats.iter().enumerate() {
+                let y = 12.0 + i as f32 * 7.0;
+                text(v, label, 4.0, y, dim);
+                if i == 0 && !pet.info().eats {
+                    text(v, "NOT NEEDED", 31.0, y, hex("5a5a70"));
+                    continue;
+                }
+                v.rect(30.0, y, 126.0, 5.0, hex("0d0d14"));
+                let w = (124.0 * val / 100.0).round();
+                if w > 0.0 {
+                    v.rect(31.0, y + 1.0, w, 3.0, bar_color(*val));
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ play area
+    let play = v.sub(0.0, PLAY_Y, 1.0);
+    scenery::draw(&play, scene, t);
+    weather::draw_back(&play, scene, ui.now, t);
+
+    // Poops, lined up from the right.
+    for i in 0..pet.poops {
+        let x = VW - 14.0 - i as f32 * 11.0;
+        art.draw(v, "poop", &["common"], x, GROUND_Y - 6.0, 1.0, DrawOpts::default());
+        if (t * 3.0 + i as f32).sin() > 0.0 {
+            v.rect(x + 2.0 + (t * 4.0 + i as f32).sin().round(), GROUND_Y - 11.0, 1.0, 2.0, hex("8a7a5a"));
+        }
+    }
+
+    // Things an imp knocked over, lined up from the left.
+    for i in 0..pet.messes {
+        art.draw(v, "shards", &["common"], 6.0 + i as f32 * 12.0, GROUND_Y - 3.0, 1.0, DrawOpts::default());
+    }
+
+    let cx = ui.pet_x.round();
+    // Shadow.
+    v.rect(cx - 12.0, GROUND_Y - 1.0, 24.0, 2.0, Color::new(0.0, 0.0, 0.0, 0.2));
+
+    match pet.phase {
+        Phase::Egg => {
+            let near = pet.egg_left < 8.0;
+            let shake = if ui.egg_shake > 0.0 || (near && (t * 2.0).fract() < 0.3) {
+                ((t * 40.0).sin() * 1.5).round()
+            } else {
+                0.0
+            };
+            let x = cx - 24.0 + shake;
+            art.draw(v, "egg", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+            if near {
+                art.draw(v, "crack", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+            }
+        }
+        Phase::Dead => {
+            art.draw(v, "grave", &["common"], cx - 24.0, GROUND_Y - 44.0, 3.0, DrawOpts::default());
+        }
+        Phase::Alive => {
+            let info = pet.info();
+            let stage = pet.stage();
+            let scale = if stage == Stage::Baby { 2.0 } else { 3.0 };
+            let size = 16.0 * scale;
+            let mut dy = 0.0;
+            let mut flip = ui.face_left;
+            let anim = ui.anim;
+            match anim {
+                Some((Reaction::Played, el)) => dy = -((el * PI * 2.0).sin().abs() * 18.0).round(),
+                Some((Reaction::Ate, el)) => dy = if (el * 8.0).sin() > 0.0 { -1.0 } else { 0.0 },
+                Some((Reaction::Refused, el)) => flip = (el * 7.0) as i32 % 2 == 0,
+                Some((Reaction::Cured, el)) | Some((Reaction::Cleaned, el)) => {
+                    dy = -((el * PI * 3.0).sin().abs() * 4.0).round()
+                }
+                _ if !pet.asleep => dy = if (t * 2.5).sin() > 0.0 { -1.0 } else { 0.0 },
+                _ => {}
+            }
+            let hidden = info.stationary && (pet.asleep || ui.disguised);
+            if hidden {
+                dy = 0.0;
+            }
+            let opts = DrawOpts {
+                flip,
+                eyes_closed: pet.asleep || ui.next_blink < 0.0,
+                solid: if ui.flash > 0.5 { Some(WHITE) } else { None },
+                grey: if stage == Stage::Elder { 0.35 } else { 0.0 },
+            };
+            let look_key = pet.look_key();
+            let sprite = PetSprite {
+                sprite: if hidden { "mimic_closed" } else { info.sprite },
+                species: info.sprite,
+                look: look_key.as_deref(),
+                shiny: pet.shiny,
+                cane: stage == Stage::Elder,
+            };
+            // Kobolds shiver in the snow.
+            let shiver = if pet.species == pet::Species::Kobold
+                && pet.weather == Weather::Snow
+                && !pet.asleep
+                && anim.is_none()
+                && (t * 0.5).fract() < 0.4
+            {
+                ((t * 40.0).sin()).round()
+            } else {
+                0.0
+            };
+            let (px, py) = (cx - size / 2.0 + shiver, GROUND_Y - size + dy);
+            art.draw_pet(v, &sprite, px, py, scale, opts);
+
+            // Neglected forms attract flies.
+            if look_key.and_then(|k| art.look(&k)).is_some_and(|l| l.flies) {
+                for k in 0..2 {
+                    let a = t * 5.0 + k as f32 * PI;
+                    let fx = cx + a.cos() * size * 0.4;
+                    let fy = py + 2.0 + (t * 7.0 + k as f32).sin() * 3.0;
+                    art.draw(v, "fly", &["common"], fx, fy, 1.0, DrawOpts::default());
+                }
+            }
+
+            // Food being eaten next to the pet.
+            if let Some((Reaction::Ate, el)) = anim {
+                let bites = (el / 0.5) as i32;
+                if bites < 4 {
+                    let s = if bites < 2 { 2.0 } else { 1.0 };
+                    let fx = cx + if ui.face_left { -size / 2.0 - 8.0 * s } else { size / 2.0 };
+                    art.draw(v, "meat", &["common"], fx, GROUND_Y - 8.0 * s - 2.0, s, DrawOpts::default());
+                }
+            }
+
+            // Thought bubble showing the most urgent need.
+            if ui.anim.is_none() && !hidden {
+                let need = need(pet);
+                if let Some(icon) = need {
+                    if (t * 1.5).fract() < 0.7 {
+                        let bx = cx + size / 2.0 - 4.0;
+                        let by = GROUND_Y - size - 10.0;
+                        v.rect(bx - 1.0, by - 1.0, 12.0, 12.0, hex("1b1b24"));
+                        v.rect(bx, by, 10.0, 10.0, WHITE);
+                        v.rect(bx - 3.0, by + 10.0, 2.0, 2.0, WHITE);
+                        let (w, h) = art.size(icon);
+                        art.draw(v, icon, &["common"], bx + ((10.0 - w) / 2.0).floor(), by + ((10.0 - h) / 2.0).floor(), 1.0, DrawOpts::default());
+                    }
+                }
+            }
+        }
+    }
+
+    for p in &ui.particles {
+        if p.sprite == "crumb" {
+            v.rect(p.x, p.y, 1.0, 1.0, hex("a8692e"));
+        } else {
+            art.draw(v, p.sprite, &["common"], p.x, p.y, 1.0, DrawOpts::default());
+        }
+    }
+
+    weather::draw_front(&play, scene, ui.now, t);
+
+    // Time of day: tint the scene, fading into each new period over a minute.
+    // Indoors, with torches and lanterns, it's half as strong.
+    let outdoors = scenery::outdoors(scene);
+    let now = ui.now;
+    let tod = TimeOfDay::at(now);
+    let prev = TimeOfDay::at(now + 3600 - pet::PERIOD_SECS);
+    let fade = ((now % pet::PERIOD_SECS) as f32 / 60.0).min(1.0);
+    let (a, b) = (sky_tint(prev), sky_tint(tod));
+    let tint = Color::new(
+        a.r + (b.r - a.r) * fade,
+        a.g + (b.g - a.g) * fade,
+        a.b + (b.b - a.b) * fade,
+        (a.a + (b.a - a.a) * fade) * if outdoors { 1.0 } else { 0.5 },
+    );
+    if tint.a > 0.0 {
+        v.rect(0.0, PLAY_Y, VW, PLAY_H, tint);
+    }
+
+    // Moon and stars on a night out of doors.
+    if outdoors && tod == TimeOfDay::Night {
+        v.rect(132.0, PLAY_Y + 8.0, 8.0, 8.0, hex("f2eecf"));
+        v.rect(135.0, PLAY_Y + 7.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
+        for i in 0..14 {
+            let x = (i * 53 % 157) as f32;
+            let y = PLAY_Y + 3.0 + (i * 29 % 50) as f32;
+            if ((t * 0.7 + i as f32 * 1.3).sin()) > -0.6 {
+                v.rect(x, y, 1.0, 1.0, hex("fff6c0"));
+            }
+        }
+    }
+    if ui.flash > 0.0 {
+        v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
+    }
+
+    // Journal shortcuts.
+    let icons = [
+        (BOOK_RECT, "ico_book", ui.book_glow > 0.0),
+        (GRAVES_RECT, "ico_grave", false),
+        (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
+        (STATS_RECT, "ico_stats", false),
+        (MUSIC_RECT, "ico_music", false),
+        (TROPHY_RECT, "ico_trophy", ui.trophy_glow > 0.0),
+        (SETTINGS_RECT, "ico_gear", false),
+    ];
+    for (r, icon, glow) in icons {
+        let hover = r.contains(mouse.into());
+        let pulse = glow && (t * 4.0).sin() > 0.0;
+        let bg = if pulse { hex("f2c94c") } else if hover { hex("4a4a66") } else { hex("1d1d2b") };
+        v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
+        art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
+    }
+    if !ui.audio.music_on() {
+        // Strike through the note.
+        let r = MUSIC_RECT;
+        for i in 0..7 {
+            v.rect(r.x + 2.0 + i as f32, r.y + 2.0 + i as f32, 1.0, 1.0, hex("e0504a"));
+        }
+    }
+
+    // Speed badge, unless running at Normal speed.
+    if pet.speed != Speed::Normal {
+        let label = pet.speed.name().to_uppercase();
+        let w = art::text_width(&label) + 4.0;
+        let col = match pet.speed {
+            Speed::Relaxed => hex("5fc45a"),
+            Speed::Hardcore => hex("e0504a"),
+            _ => hex("f2c94c"),
+        };
+        let x = SETTINGS_RECT.x + SETTINGS_RECT.w + 2.0;
+        v.rect(x, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
+        v.rect(x + 1.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
+        text(v, &label, x + 2.0, PLAY_Y + 5.0, col);
+    }
+
+    // Frame around the play area.
+    v.rect(0.0, PLAY_Y - 1.0, VW, 1.0, hex("0d0d14"));
+    v.rect(0.0, PLAY_Y + PLAY_H, VW, 1.0, hex("0d0d14"));
+
+    // ------------------------------------------------------------ message
+    let msg = if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
+        "PRESS ANY BUTTON FOR A NEW EGG".to_string()
+    } else if ui.msg_t > 0.0 {
+        ui.msg.to_uppercase()
+    } else if pet.phase == Phase::Alive {
+        // Cycle through facts about the pet.
+        let info = pet.info();
+        let shiny = if pet.shiny { "Shiny " } else { "" };
+        let facts = [
+            info.blurb.to_string(),
+            pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
+            format!("{}{} {}", shiny, pet.species.rarity(), info.name),
+            format!("{} {}", pet.season.name(), TimeOfDay::at(ui.now).name()),
+            pet.weather.name().to_string(),
+        ];
+        facts[(t / 4.0) as usize % facts.len()].to_uppercase()
+    } else {
+        String::new()
+    };
+    text_centered(v, &msg, VW / 2.0, MSG_Y, white);
+
+    // ------------------------------------------------------------ buttons
+    for (i, (label, icon, _, _)) in BUTTONS.iter().enumerate() {
+        let r = button_rect(i);
+        let hover = r.contains(mouse.into());
+        v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { hex("4a4a66") } else { hex("33334a") });
+        v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
+        art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
+        text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if hover { white } else { hex("c0c0d0") });
+        text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
+    }
+}
