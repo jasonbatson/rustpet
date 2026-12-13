@@ -214,6 +214,7 @@ impl Art {
     /// Draw sprite `name` with its top-left at virtual (x, y), each sprite pixel
     /// being `scale` virtual pixels. Colours come from the palettes in `chain`
     /// (first match wins), falling back to "common".
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(&self, v: &View, name: &str, chain: &[&str], x: f32, y: f32, scale: f32, o: DrawOpts) {
         let spr = &self.sprites[name];
         let (x, y) = (x.round(), y.round());
@@ -304,33 +305,6 @@ impl Art {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sprite_sheet_is_consistent() {
-        let art = Art::load();
-        for (key, look) in &art.looks {
-            let species = key.split('_').next().unwrap();
-            assert!(art.sprites.contains_key(species), "look {key}: no sprite {species}");
-            assert!(art.anchors.contains_key(species), "look {key}: no anchors for {species}");
-            if let Some(pal) = &look.pal {
-                assert!(art.pals.contains_key(pal), "look {key}: no palette {pal}");
-            }
-            for a in &look.accs {
-                let acc = art.accs.get(a).unwrap_or_else(|| panic!("look {key}: no accessory {a}"));
-                assert!(art.sprites.contains_key(a), "accessory {a} has no sprite");
-                assert!(
-                    art.anchors[species].contains_key(&acc.slot),
-                    "{species} has no '{}' anchor for {a}",
-                    acc.slot
-                );
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------- pixel font
 
 fn glyph(c: char) -> &'static str {
@@ -410,4 +384,31 @@ pub fn text_centered(v: &View, s: &str, cx: f32, y: f32, c: Color) {
     let x = (cx - text_width(s) / 2.0).round();
     text(v, s, x + 1.0, y + 1.0, Color::new(0.0, 0.0, 0.0, 0.6));
     text(v, s, x, y, c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprite_sheet_is_consistent() {
+        let art = Art::load();
+        for (key, look) in &art.looks {
+            let species = key.split('_').next().unwrap();
+            assert!(art.sprites.contains_key(species), "look {key}: no sprite {species}");
+            assert!(art.anchors.contains_key(species), "look {key}: no anchors for {species}");
+            if let Some(pal) = &look.pal {
+                assert!(art.pals.contains_key(pal), "look {key}: no palette {pal}");
+            }
+            for a in &look.accs {
+                let acc = art.accs.get(a).unwrap_or_else(|| panic!("look {key}: no accessory {a}"));
+                assert!(art.sprites.contains_key(a), "accessory {a} has no sprite");
+                assert!(
+                    art.anchors[species].contains_key(&acc.slot),
+                    "{species} has no '{}' anchor for {a}",
+                    acc.slot
+                );
+            }
+        }
+    }
 }

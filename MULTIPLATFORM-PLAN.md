@@ -61,7 +61,26 @@ No new platforms yet: everything here can be tested with `make run` and `make te
 only the arrow keys + Enter, and killing the process mid-game loses at most
 ~30 s of progress.
 
-## Phase 2: Android build
+## Phase 2: Android build - built, awaiting a device test
+
+Implemented: `make android` (a container image on top of `notfl3/cargo-apk`
+with current Rust; see `android/`), the save folder from
+`Activity.getFilesDir()` over JNI (`src/platform.rs`), the back button
+(`KeyCode::Back`; on the game screen it calls `moveTaskToBack`, since
+miniquad can't quit on Android). Found along the way:
+
+- `cargo-quad-apk` 0.1.4 (the latest) embeds a 2022 Cargo library that can't
+  read edition 2024 manifests or version 4 lockfiles. `android/build.sh` builds
+  a staging copy marked edition 2021 with a version 3 lockfile.
+- macroquad runs the game loop only while there is a drawing surface, so a
+  backgrounded app stops running. A wall-clock gap of more than 5 s between
+  frames is now applied as time away (`Pet::catch_up`), which also covers a
+  laptop going to sleep.
+- The pause save relies on a frame running between `onPause` and the surface
+  being destroyed. That should normally happen; check it on a device. The
+  15 s autosave is the fallback.
+
+Still to do: step 5, testing on a real device.
 
 1. Set up the build with the `cargo-quad-apk` Docker image. Add a
    `make android` target to the `Makefile`.

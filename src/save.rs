@@ -58,12 +58,7 @@ impl fmt::Display for LoadError {
 
 /// A file in the game's data folder, normally `~/.local/share/rustpet/`.
 pub fn data_file(name: &str) -> PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("rustpet").join(name)
+    crate::platform::data_dir().join(name)
 }
 
 pub fn save_path() -> PathBuf {
@@ -163,21 +158,36 @@ pub fn load(sheltered: bool, speed: Speed) -> Result<(Pet, u64), LoadError> {
     })?;
 
     pet.sheltered = sheltered;
-    // Debug speed only speeds up the running game, not time away.
-    pet.speed = if speed == Speed::Debug { Speed::Normal } else { speed };
-    let away = now_secs().saturating_sub(pet.saved_at).min(MAX_OFFLINE);
-    let mut sink = Vec::new();
-    pet.offline = true;
-    for i in 0..away {
-        pet.set_clock(pet.saved_at + i);
-        pet.tick(1.0, &mut sink);
-        sink.clear();
-    }
-    pet.offline = false;
+    pet.speed = speed;
+    let away = pet.catch_up(pet.saved_at, now_secs());
     Ok((pet, away))
 }
 
 impl Pet {
+    /// Apply the time between `from` and `to` (Unix seconds) at the slower
+    /// offline pace, as if the game had been closed: after loading a save,
+    /// or when the game wasn't running for a while (an Android app in the
+    /// background, a laptop asleep). Caps the gap at `MAX_OFFLINE`, and
+    /// ignores time going backwards. Returns the seconds applied.
+    pub fn catch_up(&mut self, from: u64, to: u64) -> u64 {
+        let away = to.saturating_sub(from).min(MAX_OFFLINE);
+        // Debug speed only speeds up the running game, not time away.
+        let speed = self.speed;
+        if speed == Speed::Debug {
+            self.speed = Speed::Normal;
+        }
+        let mut sink = Vec::new();
+        self.offline = true;
+        for i in 0..away {
+            self.set_clock(from + i);
+            self.tick(1.0, &mut sink);
+            sink.clear();
+        }
+        self.offline = false;
+        self.speed = speed;
+        away
+    }
+
     /// Write the pet to disk.
     pub fn save(&mut self) {
         self.saved_at = now_secs();
@@ -277,5 +287,23 @@ mod tests {
         assert!(matches!(parse(b"[1, 2]"), Err(LoadError::Corrupt(_))));
         assert!(matches!(parse(br#"{"version": "one"}"#), Err(LoadError::Corrupt(_))));
         assert!(matches!(parse(br#"{"species": "Wyvern"}"#), Err(LoadError::Corrupt(_))));
+    }
+
+    #[test]
+    fn catch_up_ignores_time_going_backwards_and_caps_long_gaps() {
+        let mut pet = Pet::new_egg();
+        let start = 1_700_000_000;
+        assert_eq!(pet.catch_up(start, start - 600), 0);
+        assert_eq!(pet.catch_up(start, start + 90), 90);
+        assert_eq!(pet.catch_up(start, start + 10 * MAX_OFFLINE), MAX_OFFLINE);
+        assert!(!pet.offline);
+    }
+
+    #[test]
+    fn catch_up_restores_debug_speed() {
+        let mut pet = Pet::new_egg();
+        pet.speed = Speed::Debug;
+        pet.catch_up(1_700_000_000, 1_700_000_010);
+        assert_eq!(pet.speed, Speed::Debug);
     }
 }

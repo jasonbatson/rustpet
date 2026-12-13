@@ -1,3 +1,7 @@
+// Nested `if let` + `if` would collapse into let-chains, which need edition
+// 2024, but the Android build compiles as edition 2021 (see android/build.sh).
+#![allow(clippy::collapsible_if)]
+
 mod art;
 mod audio;
 mod achievements;
@@ -6,6 +10,7 @@ mod journal;
 mod scene;
 mod ui;
 mod pet;
+mod platform;
 mod save;
 mod scenery;
 mod screens;
@@ -54,6 +59,9 @@ impl miniquad::EventHandler for Lifecycle {
         self.hidden = true;
     }
 }
+
+/// A gap between frames longer than this (seconds) counts as time away.
+const CATCH_UP_AFTER: u64 = 5;
 
 /// Seconds between automatic saves while playing.
 const SAVE_EVERY: f32 = 15.0;
@@ -138,6 +146,7 @@ async fn main() {
 
     let mut lifecycle = Lifecycle::new();
     let mut events = Vec::new();
+    let mut wall = pet::now_secs();
     loop {
         let dt = get_frame_time().min(0.25);
         let view = View::fit();
@@ -157,6 +166,21 @@ async fn main() {
         // ------------------------------------------------------------ simulate
         pet.speed = speed;
         pet.sheltered = !scenery::outdoors(journal.scene());
+
+        // The game stops running while an Android app is in the background
+        // (or a laptop sleeps), and a frame's time step is capped, so catch up
+        // on any longer gap as time away.
+        let was = std::mem::replace(&mut wall, pet::now_secs());
+        if wall.saturating_sub(was) > CATCH_UP_AFTER && pet.phase != Phase::Dead {
+            let away = pet.catch_up(was, wall);
+            if pet.phase == Phase::Dead {
+                ui.say("Your pet passed on while you were away...");
+            } else if away >= 60 {
+                ui.say(format!("Welcome back! Away {}h {}m", away / 3600, away / 60 % 60));
+            }
+            pet.save();
+        }
+
         pet.set_clock(ui.now);
         let clock = (pet.season, pet.weather);
         if let Some((season, weather)) = ui.clock.filter(|&c| c != clock) {
@@ -246,7 +270,11 @@ async fn main() {
         }
         if quit {
             pet.save();
-            break;
+            if platform::CAN_QUIT || is_quit_requested() {
+                break;
+            }
+            // Back on the game screen, on Android: go to the background.
+            platform::hide();
         }
 
         ui::update_ui(&mut ui, &pet, dt);

@@ -38,7 +38,8 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
         right: is_key_pressed(KeyCode::Right),
         select: is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) || is_key_pressed(KeyCode::Space),
     };
-    let back = is_key_pressed(KeyCode::Escape);
+    // Android's back button arrives as KeyCode::Back.
+    let back = is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back);
     if !ui.keys && (nav.up || nav.down || nav.left || nav.right || nav.select) {
         // The first key press only shows the cursor, so a stray key never
         // acts on something the player can't see is selected. A dead pet is

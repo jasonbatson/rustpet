@@ -9,3 +9,13 @@ repository = "https://github.com/jasonbatson/rustpet"
 macroquad = { version = "0.4", default-features = false, features = ["audio"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+
+# Android build settings, read by cargo-quad-apk (`make android`).
+[package.metadata.android]
+package_name = "io.github.jasonbatson.rustpet"
+label = "RustPet"
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+fullscreen = true
+
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "userPortrait"

@@ -19,9 +19,31 @@ Ubuntu).
 |----------------|----------------------------------------------------------------------|
 | `make build`   | Build the release binary                                             |
 | `make test`    | Run the tests                                                        |
+| `make lint`    | Run Clippy with warnings as errors                                   |
 | `make run`     | Build and start the game                                             |
 | `make publish` | Run the tests, then package a stripped binary into `dist/rustpet-<version>-<arch>-linux.tar.gz` |
+| `make android` | Build an Android APK into `target/android/rustpet.apk` (needs Docker or Podman) |
+| `make android-install` | Build the APK and install it on a USB-connected phone (needs `adb`) |
 | `make clean`   | Delete build output and `dist/`                                      |
+
+### Android
+
+`make android` builds the APK inside a container based on the
+`notfl3/cargo-apk` image, so no Android SDK or NDK is needed on the host. The
+first build downloads the image and a current Rust toolchain; later builds
+reuse them. The APK is signed with the debug key in `~/.android`, so each new
+build installs over the last one without losing the save. To install it
+without `adb`, copy the APK to the phone and open it (allow installing from
+unknown sources when asked).
+
+On Android, tap instead of clicking, the back button closes journal screens
+(or puts the game in the background), and the save lives in the app's private
+storage.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs `make lint`, `make test`
+and `make build` on every push to `main` and every pull request, and builds the
+Android APK with `make android`. The Linux binary and the APK are attached to
+each run as downloadable artifacts.
 
 ## The monsters
 
@@ -347,11 +369,14 @@ there. The picture icon flashes when a new background unlocks.
 ## Saving and time away
 
 The game saves to `~/.local/share/rustpet/save.json` every 15 seconds, after
-every action, and when you quit. **Time keeps passing while the game is
+every action, when you quit, and when its window is minimised or the Android
+app goes to the background. **Time keeps passing while the game is
 closed**, up to 12 hours, but at a fortieth of the usual pace: a night away
 counts for about as much as 18 minutes of play. Imps don't prank with nobody
 watching, though an awake imp sometimes has one waiting when you open the game. A well-fed, clean pet will be hungry and grubby by morning but fine;
-one left in a bad way may be sick, or worse, when you come back.
+one left in a bad way may be sick, or worse, when you come back. The same
+applies when the game was left open but not running, such as an Android app in
+the background or a laptop that went to sleep.
 
 The journal is stored separately in `~/.local/share/rustpet/journal.json`, so
 starting a new egg never loses your discoveries, unlocked backgrounds, or the
