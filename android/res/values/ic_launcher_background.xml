@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gold tile behind the dragon; keep in step with tools/make_icons.py. -->
+    <color name="ic_launcher_background">#F3C95B</color>
+</resources>

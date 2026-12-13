@@ -244,6 +244,23 @@ impl Art {
             .unwrap_or(MAGENTA)
     }
 
+    /// Sprite `name` as RGBA bytes, row by row, each sprite pixel blown up to
+    /// `scale` x `scale` and transparent where the sprite is. Used for the
+    /// window icon.
+    pub fn rgba(&self, name: &str, chain: &[&str], scale: usize) -> Vec<u8> {
+        let spr = &self.sprites[name];
+        let w = spr.w * scale;
+        let mut out = vec![0; w * spr.h * scale * 4];
+        for (i, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (i % w / scale, i / w / scale);
+            let ch = spr.px[y * spr.w + x];
+            if ch != b'.' {
+                *px = self.color(chain, ch).into();
+            }
+        }
+        out
+    }
+
     /// Draw sprite `name` with its top-left at virtual (x, y), each sprite pixel
     /// being `scale` virtual pixels. Colours come from the palettes in `chain`
     /// (first match wins), falling back to "common".

@@ -9,6 +9,8 @@ set -e
 rm -rf /build
 mkdir -p /build
 cp -r /root/src/Cargo.toml /root/src/Cargo.lock /root/src/src /root/src/assets /build/
+mkdir -p /build/android
+cp -r /root/src/android/res /build/android/
 cd /build
 sed -i 's/^edition = "2024"/edition = "2021"/' Cargo.toml
 sed -i 's/^version = 4$/version = 3/' Cargo.lock

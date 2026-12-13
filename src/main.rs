@@ -29,7 +29,25 @@ fn window_conf() -> Conf {
         window_width: 640,
         window_height: 800,
         window_resizable: true,
+        icon: Some(window_icon(&Art::load())),
+        platform: miniquad::conf::Platform {
+            // Matches linux/io.github.jasonbatson.rustpet.desktop, so KDE and
+            // GNOME show that entry's icon and name for the window.
+            linux_wm_class: "io.github.jasonbatson.rustpet",
+            ..Default::default()
+        },
         ..Default::default()
+    }
+}
+
+/// The app icon (the Baby Dragon) for the title bar and taskbar, at the three
+/// sizes miniquad wants: the 16x16 sprite at 1x, 2x and 4x.
+fn window_icon(art: &Art) -> miniquad::conf::Icon {
+    let px = |scale| art.rgba("dragon", &["dragon"], scale);
+    miniquad::conf::Icon {
+        small: px(1).try_into().unwrap(),
+        medium: px(2).try_into().unwrap(),
+        big: px(4).try_into().unwrap(),
     }
 }
 
@@ -291,5 +309,20 @@ async fn main() {
             Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll, mouse, focus),
         }
         next_frame().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_icon_is_the_dragon() {
+        let icon = window_icon(&Art::load());
+        // Top-left is transparent; row 5, column 4 is the dragon's dark outline.
+        assert_eq!(icon.small[..4], [0, 0, 0, 0]);
+        assert_eq!(icon.small[(5 * 16 + 3) * 4..][..4], [0x16, 0x0e, 0x2a, 255]);
+        // The big one is the same picture at 4x.
+        assert_eq!(icon.big[(5 * 4 * 64 + 3 * 4) * 4..][..4], [0x16, 0x0e, 0x2a, 255]);
     }
 }

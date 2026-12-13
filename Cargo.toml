@@ -16,6 +16,9 @@ package_name = "io.github.jasonbatson.rustpet"
 label = "RustPet"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 fullscreen = true
+# Launcher icon (the Baby Dragon), drawn by `make icons`.
+res = "android/res"
+icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "userPortrait"

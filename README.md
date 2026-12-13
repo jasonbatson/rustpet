@@ -24,7 +24,19 @@ Ubuntu).
 | `make publish` | Run the tests, then package a stripped binary into `dist/rustpet-<version>-<arch>-linux.tar.gz` |
 | `make android` | Build an Android APK into `target/android/rustpet.apk` (needs Docker or Podman) |
 | `make android-install` | Build the APK and install it on a USB-connected phone (needs `adb`) |
+| `make install` | Install the game, its app-menu entry and icons into `~/.local` (`PREFIX=/usr/local` for every user; `make uninstall` removes them) |
+| `make icons`   | Redraw the app icons in `linux/icons` and `android/res` from the sprite sheet |
 | `make clean`   | Delete build output and `dist/`                                      |
+
+### App icon
+
+The icon is the Baby Dragon sprite, drawn from `assets/sprites.txt` by
+`tools/make_icons.py` (`make icons`) at whole-number scales so it stays crisp.
+After `make install` it shows in the KDE or GNOME app menu and panel. The
+window's app id, `io.github.jasonbatson.rustpet`, matches the desktop entry in
+`linux/`, and the game also sets the dragon as its window icon. On Android it
+is an adaptive icon: the dragon on a gold tile, which the launcher masks to
+its own shape.
 
 ### Android
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RustPet
+GenericName=Virtual Pet
+Comment=Hatch a monster egg and raise what comes out
+Exec=rustpet
+Icon=io.github.jasonbatson.rustpet
+Terminal=false
+Categories=Game;Simulation;
+Keywords=pet;tamagotchi;monster;egg;
+StartupWMClass=io.github.jasonbatson.rustpet

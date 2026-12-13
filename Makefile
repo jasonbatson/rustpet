@@ -10,7 +10,11 @@ CONTAINER ?= $(shell command -v docker 2>/dev/null || command -v podman 2>/dev/n
 APK_IMAGE := rustpet-android
 APK       := target/android/$(NAME).apk
 
-.PHONY: build test lint run publish android android-install clean
+# Desktop install (`make install`): per user by default, PREFIX=/usr/local for all.
+APP_ID := io.github.jasonbatson.rustpet
+PREFIX ?= $(HOME)/.local
+
+.PHONY: build test lint run publish install uninstall icons android android-install clean
 
 build:
 	cargo build --release
@@ -30,10 +34,29 @@ publish: test build
 	rm -rf $(DIST)/$(PKG)
 	mkdir -p $(DIST)/$(PKG)
 	cp $(BIN) README.md LICENSE $(DIST)/$(PKG)/
+	cp -r linux $(DIST)/$(PKG)/
 	strip $(DIST)/$(PKG)/$(NAME)
 	tar -C $(DIST) -czf $(DIST)/$(PKG).tar.gz $(PKG)
 	rm -rf $(DIST)/$(PKG)
 	@echo "Published $(DIST)/$(PKG).tar.gz"
+
+# Install the game, its menu entry and its icons, so it shows in the KDE or
+# GNOME app menu and its window gets the dragon icon in the panel.
+install: build
+	install -Dm755 $(BIN) $(PREFIX)/bin/$(NAME)
+	mkdir -p $(PREFIX)/share/applications
+	sed 's|^Exec=.*|Exec=$(PREFIX)/bin/$(NAME)|' linux/$(APP_ID).desktop > $(PREFIX)/share/applications/$(APP_ID).desktop
+	cd linux/icons && find hicolor -type f -exec install -Dm644 {} $(PREFIX)/share/icons/{} \;
+	gtk-update-icon-cache -qf $(PREFIX)/share/icons/hicolor 2>/dev/null || true
+	update-desktop-database -q $(PREFIX)/share/applications 2>/dev/null || true
+
+uninstall:
+	rm -f $(PREFIX)/bin/$(NAME) $(PREFIX)/share/applications/$(APP_ID).desktop
+	rm -f $(PREFIX)/share/icons/hicolor/*/apps/$(APP_ID).*
+
+# Redraw the app icons (linux/icons, android/res) from assets/sprites.txt.
+icons:
+	python3 -I tools/make_icons.py
 
 # Build a release APK with cargo-quad-apk, in a container (android/Dockerfile).
 # Crates are cached in target/, and the debug signing key in ~/.android so
