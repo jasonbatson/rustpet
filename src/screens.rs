@@ -151,7 +151,13 @@ pub fn fmt_lifetime(secs: f64) -> String {
     }
 }
 
-pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus: Option<usize>) {
+/// Bestiary rows shown per page, on a screen `h` virtual pixels tall: 10 on
+/// the smallest, enough for the built-in species.
+pub fn bestiary_per_page(h: f32) -> usize {
+    ((h - 11.0 - 24.0) / 16.0).floor().max(1.0) as usize
+}
+
+pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -173,9 +179,10 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
     }
 
     let mut hover: Option<String> = None;
-    for (i, s) in Species::all().enumerate() {
+    let per_page = bestiary_per_page(v.h);
+    for (i, s) in Species::all().enumerate().skip(scroll).take(per_page) {
         let info = s.info();
-        let y = 24.0 + i as f32 * 16.0;
+        let y = 24.0 + (i - scroll) as f32 * 16.0;
         let known = j.species.contains(&s);
         if focus == Some(i) {
             stripe(v, y, 16.0, hex("3a3a58"));
@@ -222,7 +229,8 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
     }
 
     let back = focus == Some(Species::count());
-    footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"), mouse, back, false);
+    let arrows = Species::count() > per_page;
+    footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"), mouse, back, arrows);
 }
 
 pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
@@ -425,7 +433,9 @@ mod tests {
             let foot = footer_rect(h).y;
             assert!(26.0 + graves_per_page(h) as f32 * 19.0 - 1.0 <= foot, "graves at {h}");
             assert!(20.0 + achievements_per_page(h) as f32 * 21.0 - 1.0 <= foot, "achievements at {h}");
+            assert!(24.0 + bestiary_per_page(h) as f32 * 16.0 <= foot, "bestiary at {h}");
         }
         assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
+        assert!(bestiary_per_page(200.0) >= Species::count(), "the built-in species fit without scrolling");
     }
 }

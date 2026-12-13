@@ -323,7 +323,7 @@ async fn main() {
         match ui.screen {
             Screen::Game => scene::draw(&view, &ui, &pet, journal.scene(), mouse),
             Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32, focus),
-            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse, focus),
+            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, ui.scroll, mouse, focus),
             Screen::Settings => screens::draw_settings(&view, &journal, mouse, focus),
             Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll, mouse, focus),
             Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet, mouse, focus),

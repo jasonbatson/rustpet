@@ -117,7 +117,7 @@ fn opened(ui: &mut Ui) {
         Screen::Scenery => ui.scene_glow = 0.0,
         _ => {}
     }
-    if matches!(ui.screen, Screen::Graveyard | Screen::Achievements) {
+    if matches!(ui.screen, Screen::Bestiary | Screen::Graveyard | Screen::Achievements) {
         ui.scroll = 0;
     }
 }
@@ -288,6 +288,7 @@ pub fn page_items(screen: Screen) -> usize {
 /// How far a scrolling screen can scroll, or None if it doesn't scroll.
 fn max_scroll(screen: Screen, journal: &Journal, lay: &Layout) -> Option<usize> {
     match screen {
+        Screen::Bestiary => Some(Species::count().saturating_sub(screens::bestiary_per_page(lay.h))),
         Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::graves_per_page(lay.h))),
         Screen::Achievements => {
             Some(achievements::Achievement::ALL.len().saturating_sub(screens::achievements_per_page(lay.h)))
@@ -304,26 +305,33 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
     let back = items;
     let (footer, up, down) = (screens::footer_rect(ui.lay.h), screens::scroll_up(ui.lay.h), screens::scroll_down(ui.lay.h));
 
-    if let Some(max) = max_scroll(ui.screen, journal, &ui.lay) {
-        // A bigger window shows more per page.
-        ui.scroll = ui.scroll.min(max);
-        let wheel = mouse_wheel().1;
-        let arrows = max > 0;
-        if nav.down || wheel < 0.0 || (clicked && arrows && down.contains(m)) {
-            ui.scroll = (ui.scroll + 1).min(max);
-        }
-        if nav.up || wheel > 0.0 || (clicked && arrows && up.contains(m)) {
-            ui.scroll = ui.scroll.saturating_sub(1);
-        }
-        if clicked && arrows && (up.contains(m) || down.contains(m)) {
-            return;
-        }
-    } else {
+    // Up/Down move the cursor on screens with things to select, and scroll
+    // the others. The wheel and the arrow buttons always scroll.
+    if items > 0 {
         if nav.down {
             ui.page_cursor = (ui.page_cursor + 1) % (items + 1);
         }
         if nav.up {
             ui.page_cursor = (ui.page_cursor + items) % (items + 1);
+        }
+    }
+    if let Some(max) = max_scroll(ui.screen, journal, &ui.lay) {
+        // A bigger window shows more per page.
+        ui.scroll = ui.scroll.min(max);
+        let wheel = mouse_wheel().1;
+        let arrows = max > 0;
+        let keys = items == 0;
+        if (keys && nav.down) || wheel < 0.0 || (clicked && arrows && down.contains(m)) {
+            ui.scroll = (ui.scroll + 1).min(max);
+        }
+        if (keys && nav.up) || wheel > 0.0 || (clicked && arrows && up.contains(m)) {
+            ui.scroll = ui.scroll.saturating_sub(1);
+        }
+        if ui.screen == Screen::Bestiary && (nav.up || nav.down) && ui.page_cursor < items {
+            ui.scroll = follow(ui.scroll, ui.page_cursor, screens::bestiary_per_page(ui.lay.h));
+        }
+        if clicked && arrows && (up.contains(m) || down.contains(m)) {
+            return;
         }
     }
 
@@ -365,6 +373,18 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
     }
 }
 
+/// The scroll position that keeps row `row` on a page of `per_page` rows,
+/// moving as little as possible from `scroll`.
+fn follow(scroll: usize, row: usize, per_page: usize) -> usize {
+    if row < scroll {
+        row
+    } else if row >= scroll + per_page {
+        row + 1 - per_page
+    } else {
+        scroll
+    }
+}
+
 /// Move to the `i`th background, if it is unlocked.
 fn use_scene(ui: &mut Ui, journal: &mut Journal, i: usize) {
     let Some(scene) = scenery::all().nth(i) else { return };
@@ -373,5 +393,20 @@ fn use_scene(ui: &mut Ui, journal: &mut Journal, i: usize) {
         journal.save();
         ui.say(format!("Moved to the {}.", scenery::name(scene)));
         ui.audio.play(Sfx::Click);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrolling_follows_the_cursor() {
+        // A page of 10 rows, scrolled to show rows 5..15.
+        assert_eq!(follow(5, 7, 10), 5, "already on the page");
+        assert_eq!(follow(5, 4, 10), 4, "just above: scroll up one");
+        assert_eq!(follow(5, 15, 10), 6, "just below: scroll down one");
+        assert_eq!(follow(5, 0, 10), 0, "wrapped round to the top");
+        assert_eq!(follow(0, 19, 10), 10, "wrapped round to the bottom");
     }
 }

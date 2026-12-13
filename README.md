@@ -216,13 +216,15 @@ down.
 | Esc       |        | Close the food menu or the open journal screen; otherwise save and quit |
 
 **Mouse or touch only:** every button, icon and the pet can be clicked or
-tapped. Tap the bar along the bottom of a journal screen to go back; on the
-Graveyard and Achievements screens the arrows at its right scroll the list.
+tapped. Tap the bar along the bottom of a journal screen to go back. On the
+Graveyard and Achievements screens, the arrows at its right scroll the list.
+They also appear on the Bestiary when it has more species than fit on screen.
 
 **Arrow keys only:** Up/Down (or Left/Right) move a gold highlight over the
 care buttons, the pet and the icons; Enter or Space picks the highlighted one.
 On journal screens Up/Down move through the rows (or scroll), and Enter on
-the bottom bar closes the screen. The first key press just shows the
+the bottom bar closes the screen. In the Bestiary, the list scrolls to keep
+the highlighted row in view. The first key press just shows the
 highlight, so a stray key never feeds or pats by accident.
 
 The game saves every 15 seconds and whenever its window is minimised or loses
@@ -365,12 +367,16 @@ is kept in the journal.
 Small icons in the top-left corner of the play area open your monster
 journal. It's kept across every pet you raise.
 
-**Bestiary** (book icon, or **B**) lists all ten species and their three adult
+**Bestiary** (book icon, or **B**) lists every species (ten, plus any added
+by [mods](#adding-a-monster-without-recompiling)) and their three adult
 forms. Monsters you haven't hatched, and forms you haven't reached, show as dark
 silhouettes. Hover over one for a hint on how to unlock it ("raise it with
 care", "neglect it", "play with it a lot"). A gold star marks species you've
 seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/10
-FORMS 7/30`. The book icon flashes when you discover something new.
+FORMS 7/30`. The book icon flashes when you discover something new. The ten
+built-in species fit on one page. If mods add more than fit, scroll with the
+mouse wheel or the arrows at the bottom right, or move the highlight with the
+arrow keys.
 
 **Graveyard** (gravestone icon, or **G**) remembers every pet that has died,
 newest first: its name and form, how long it lived, and what it died of (old
