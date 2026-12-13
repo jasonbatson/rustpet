@@ -46,9 +46,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Sign with the same debug key as local `make android` builds (kept in
+      # the ANDROID_DEBUG_KEYSTORE secret, base64), so every APK installs
+      # over the last one without losing the pet. Without the secret (pull
+      # requests from forks), a fresh key is made for the run instead.
+      - name: Restore signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          else
+            echo "::warning::No ANDROID_DEBUG_KEYSTORE secret; this APK gets a one-off key and won't install over other builds."
+          fi
       # Builds inside the notfl3/cargo-apk based image (android/Dockerfile).
-      # The APK is signed with a debug key made fresh for this run, so it
-      # can't be installed over a locally built one without uninstalling.
       - name: Build APK
         run: make android
       - uses: actions/upload-artifact@v7
