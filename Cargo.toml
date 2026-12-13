@@ -16,7 +16,7 @@ package_name = "io.github.jasonbatson.rustpet"
 label = "RustPet"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 # Not fullscreen: keep the status bar, as other games do, so the window
-# starts below it and a camera punch hole can't cover the needs bars.
+# starts below it and a camera punch hole can't cover the header.
 fullscreen = false
 # Launcher icon (the Baby Dragon), drawn by `make icons`.
 res = "android/res"

@@ -45,6 +45,25 @@ pub fn fmt_age(secs: f64) -> String {
     }
 }
 
+/// Width of the energy meter at the right of the header.
+const ENERGY_W: f32 = 28.0;
+
+/// The need each care button meets, out of 100, and whether it wants doing
+/// now (as the thought bubble would say). None when there's nothing to show:
+/// before hatching, after death, or food for a pet that doesn't eat.
+pub fn care_need(pet: &Pet, button: usize) -> Option<(f32, bool)> {
+    if pet.phase != Phase::Alive {
+        return None;
+    }
+    match button {
+        0 if pet.info().eats => Some((pet.hunger, pet.hunger < 25.0)),
+        0 => None,
+        1 => Some((pet.happy, pet.happy < 25.0)),
+        2 => Some((pet.hygiene, pet.hygiene < 25.0 || pet.poops + pet.messes > 0)),
+        _ => Some((pet.health, pet.sick)),
+    }
+}
+
 pub fn bar_color(v: f32) -> Color {
     if v > 50.0 {
         hex("5fc45a")
@@ -64,43 +83,32 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     clear_background(hex("1d1d2b"));
 
     // ------------------------------------------------------------ header
+    // One line: the pet's name, and its energy (the one need without a care
+    // button). The other needs show on the buttons that meet them.
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
+    let right = |s: &str, c: Color| text(v, s, VW - 4.0 - art::text_width(s), 3.0, c);
     match pet.phase {
         Phase::Egg => {
-            text(v, "A MYSTERIOUS EGG", 4.0, 4.0, white);
-            text(v, &format!("HATCHING IN {:.0}S", pet.egg_left.max(0.0).ceil()), 4.0, 14.0, dim);
-            text(v, "TAP THE EGG TO WARM IT UP", 4.0, 24.0, dim);
-            text(v, "WHAT MONSTER WILL IT BE?", 4.0, 34.0, dim);
+            text(v, "A MYSTERIOUS EGG", 4.0, 3.0, white);
+            right(&format!("HATCHING IN {:.0}S", pet.egg_left.max(0.0).ceil()), dim);
         }
         _ => {
             let star = if pet.shiny { "*" } else { "" };
             let title = format!("{} THE {}{}", pet.name, pet.title(), star);
             text(v, &title, 4.0, 3.0, if pet.shiny { hex("f2c94c") } else { white });
-            let stage = if pet.phase == Phase::Dead {
-                "RIP".to_string()
+            if pet.phase == Phase::Dead {
+                right("RIP", dim);
             } else {
-                format!("{} {}", pet.stage().name(), fmt_age(pet.age)).to_uppercase()
-            };
-            text(v, &stage, VW - 4.0 - art::text_width(&stage), 3.0, dim);
-            let stats = [
-                ("FOOD", pet.hunger),
-                ("FUN", pet.happy),
-                ("ENERGY", pet.energy),
-                ("CLEAN", pet.hygiene),
-                ("HEALTH", pet.health),
-            ];
-            for (i, (label, val)) in stats.iter().enumerate() {
-                let y = 12.0 + i as f32 * 7.0;
-                text(v, label, 4.0, y, dim);
-                if i == 0 && !pet.info().eats {
-                    text(v, "NOT NEEDED", 31.0, y, hex("5a5a70"));
-                    continue;
-                }
-                v.rect(30.0, y, 126.0, 5.0, hex("0d0d14"));
-                let w = (124.0 * val / 100.0).round();
-                if w > 0.0 {
-                    v.rect(31.0, y + 1.0, w, 3.0, bar_color(*val));
+                // A bolt and four pips, lit a quarter of the way each.
+                let x = VW - 4.0 - ENERGY_W;
+                art.draw(v, "bolt", &["common"], x, 2.0, 1.0, DrawOpts::default());
+                let lit = (pet.energy / 25.0).ceil() as usize;
+                for i in 0..4 {
+                    let px = x + 9.0 + i as f32 * 5.0;
+                    v.rect(px, 3.0, 4.0, 5.0, hex("0d0d14"));
+                    let c = if i < lit { bar_color(pet.energy) } else { hex("33334a") };
+                    v.rect(px + 1.0, 4.0, 2.0, 3.0, c);
                 }
             }
         }
@@ -109,7 +117,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     // ------------------------------------------------------------ play area
     // The scene's 160 x 100 design sits at the bottom of the play area, and
     // its area reaches up to the top and out to the sides of the window.
-    let play = v.sub(0.0, PLAY_Y + lay.extra(), 1.0);
+    let play = v.sub(0.0, lay.scene_y(), 1.0);
     scenery::draw(&play, area, scene, t);
     weather::draw_back(&play, area, scene, ui.now, t);
 
@@ -356,12 +364,15 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         "PRESS ANY BUTTON FOR A NEW EGG".to_string()
     } else if ui.msg_t > 0.0 {
         ui.msg.to_uppercase()
+    } else if pet.phase == Phase::Egg {
+        ["TAP THE EGG TO WARM IT UP", "WHAT MONSTER WILL IT BE?"][(t / 4.0) as usize % 2].to_string()
     } else if pet.phase == Phase::Alive {
         // Cycle through facts about the pet.
         let info = pet.info();
         let shiny = if pet.shiny { "Shiny " } else { "" };
         let facts = [
             info.blurb.to_string(),
+            format!("{}, {} old", pet.stage().name(), fmt_age(pet.age)),
             pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
             format!("{}{} {}", shiny, pet.species.rarity(), info.name),
             format!("{} {}", pet.season.name(), TimeOfDay::at(ui.now).name()),
@@ -374,8 +385,9 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     text_centered(v, &msg, VW / 2.0, lay.msg_y(), white);
 
     // ------------------------------------------------------------ buttons
-    // The Feed menu shows the foods in place of the care buttons, on warmer
-    // colours.
+    // Each care button has a meter for the need it meets, and a red edge and
+    // a blinking "!" when that need wants doing now. The Feed menu shows the
+    // foods in place of the care buttons, on warmer colours, without meters.
     for (i, &(label, icon, _, _)) in BUTTONS.iter().enumerate() {
         let (label, icon) = if ui.food_menu {
             let food = pet::Food::ALL[i];
@@ -391,11 +403,34 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         let r = lay.button_rect(i);
         let focused = ui.focused(Target::Care(i));
         let hover = r.contains(mouse.into()) || focused;
-        v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
+        let need = if ui.food_menu { None } else { care_need(pet, i) };
+        let urgent = need.is_some_and(|(_, now)| now);
+        let border = if focused {
+            hex("f2c94c")
+        } else if urgent {
+            hex("e0504a")
+        } else {
+            hex("0d0d14")
+        };
+        v.rect(r.x, r.y, r.w, r.h, border);
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { lit } else { face });
         v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, edge);
-        art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
-        text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if hover { white } else { hex("c0c0d0") });
+        let (icon_y, label_y) = if need.is_some() { (3.0, 20.0) } else { (4.0, 22.0) };
+        art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + icon_y, 2.0, DrawOpts::default());
+        text_centered(v, label, r.x + r.w / 2.0, r.y + label_y, if hover { white } else { hex("c0c0d0") });
         text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
+        if let Some((val, _)) = need {
+            let (mx, my, mw) = (r.x + 3.0, r.y + 27.0, r.w - 6.0);
+            v.rect(mx, my, mw, 5.0, hex("0d0d14"));
+            let w = ((mw - 2.0) * val / 100.0).round();
+            if w > 0.0 {
+                v.rect(mx + 1.0, my + 1.0, w, 3.0, bar_color(val));
+            }
+        }
+        if urgent && (t * 3.0).fract() < 0.6 {
+            let (bx, by) = (r.right() - 8.0, r.y + 1.0);
+            v.rect(bx, by, 7.0, 7.0, hex("e0504a"));
+            text(v, "!", bx + 2.0, by + 1.0, white);
+        }
     }
 }

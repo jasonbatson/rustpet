@@ -12,11 +12,14 @@ use macroquad::rand::gen_range;
 use std::f32::consts::PI;
 
 // Layout, in virtual pixels, for the smallest (160x200) screen. A bigger
-// screen keeps the header at the top and the message and buttons at the
-// bottom; the play area grows to fill the space between them and the full
+// screen keeps the one-line header at the top and the message and buttons at
+// the bottom; the play area grows to fill the space between them and the full
 // width of the window. See `Layout`.
-pub const PLAY_Y: f32 = 50.0;
-pub const PLAY_H: f32 = 100.0;
+pub const PLAY_Y: f32 = 12.0;
+pub const PLAY_H: f32 = 138.0;
+/// Top of the scene's 160 x 100 design, which sits at the bottom of the play
+/// area; the scene reaches up from there to the top of the play area.
+pub const SCENE_Y: f32 = 50.0;
 pub const GROUND_Y: f32 = 134.0;
 pub const MSG_Y: f32 = 153.0;
 pub const BTN_Y: f32 = 162.0;
@@ -114,6 +117,11 @@ impl Layout {
         PLAY_H + self.extra()
     }
 
+    /// Top of the scene's 160 x 100 design.
+    pub fn scene_y(&self) -> f32 {
+        SCENE_Y + self.extra()
+    }
+
     pub fn ground_y(&self) -> f32 {
         GROUND_Y + self.extra()
     }
@@ -138,7 +146,7 @@ impl Layout {
 
     /// The scene's visible area, in scene coordinates.
     pub fn scene_area(&self) -> scenery::Area {
-        scenery::Area { x0: self.x0, x1: self.x1, y0: -self.extra() }
+        scenery::Area { x0: self.x0, x1: self.x1, y0: PLAY_Y - self.scene_y() }
     }
 }
 
@@ -484,7 +492,8 @@ mod tests {
         let small = Layout::SMALL;
         assert_eq!(small.ground_y(), GROUND_Y);
         assert_eq!(small.button_rect(0), Rect::new(1.0, BTN_Y, BTN_W, BTN_H));
-        assert_eq!(small.scene_area(), scenery::Area::DESIGN);
+        assert_eq!(small.scene_y() + scenery::H, PLAY_Y + PLAY_H, "the scene's design sits at the bottom");
+        assert_eq!(small.scene_area().y0, PLAY_Y - SCENE_Y, "and reaches up to the header");
 
         // A tall phone: the buttons stay at the bottom, and the play area
         // takes the extra height.

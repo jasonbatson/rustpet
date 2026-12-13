@@ -178,8 +178,12 @@ It starts to shake and crack just before it hatches. Then the screen flashes
 and your monster appears.
 
 ### 2. Watch the meters
-Your pet has five meters at the top of the screen. They turn yellow below 50%
-and red below 25%.
+Your pet has five meters. Each care button shows the one it looks after: Food
+on Feed, Fun on Play, Clean on Clean and Health on Meds. Energy, which only sleep
+restores, sits at the top right beside the pet's name. The meters turn yellow
+below 50% and red below 25%, and a button gets a red edge and a blinking **!**
+when its job wants doing now: the pet is hungry, bored, dirty (or has pooped) or
+sick.
 
 | Meter      | Drops over time                         | Restored by                    |
 |------------|-----------------------------------------|--------------------------------|

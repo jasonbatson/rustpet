@@ -213,6 +213,16 @@ b...b
 b...b
 .bbb.
 
+@bolt
+...oooo
+..okkko
+.okkko.
+okkkkoo
+oookko.
+..okko.
+..oko..
+.ooo...
+
 @ico_feed
 ...ww...
 ..wwP...
