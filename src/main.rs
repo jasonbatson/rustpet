@@ -72,9 +72,12 @@ async fn main() {
     };
 
     let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed) {
-        Ok((p, away)) => {
+        Ok((mut p, away)) => {
             if p.phase == Phase::Dead {
                 ui.say("Your pet passed on while you were away...");
+            } else if p.welcome_prank() {
+                ui.audio.play(Sfx::Crash);
+                ui.say(format!("Welcome back! Crash! {} had a trap ready.", p.name));
             } else if away >= 60 {
                 ui.say(format!("Welcome back! Away {}h {}m", away / 3600, away / 60 % 60));
             } else {

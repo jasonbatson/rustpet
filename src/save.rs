@@ -167,11 +167,13 @@ pub fn load(sheltered: bool, speed: Speed) -> Result<(Pet, u64), LoadError> {
     pet.speed = if speed == Speed::Debug { Speed::Normal } else { speed };
     let away = now_secs().saturating_sub(pet.saved_at).min(MAX_OFFLINE);
     let mut sink = Vec::new();
+    pet.offline = true;
     for i in 0..away {
         pet.set_clock(pet.saved_at + i);
         pet.tick(1.0, &mut sink);
         sink.clear();
     }
+    pet.offline = false;
     Ok((pet, away))
 }
 

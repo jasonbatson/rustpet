@@ -330,8 +330,10 @@ there. The picture icon flashes when a new background unlocks.
 
 The game saves to `~/.local/share/rustpet/save.json` every 15 seconds, after
 every action, and when you quit. **Time keeps passing while the game is
-closed**, up to 12 hours, so a neglected pet may be hungry, dirty, or worse
-when you come back.
+closed**, up to 12 hours, but at a fortieth of the usual pace: a night away
+counts for about as much as 18 minutes of play. Imps don't prank with nobody
+watching, though an awake imp sometimes has one waiting when you open the game. A well-fed, clean pet will be hungry and grubby by morning but fine;
+one left in a bad way may be sick, or worse, when you come back.
 
 The journal is stored separately in `~/.local/share/rustpet/journal.json`, so
 starting a new egg never loses your discoveries, unlocked backgrounds, or the

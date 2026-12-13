@@ -18,6 +18,11 @@ pub const ELDER_AGE: f64 = 3.0 * 86400.0;
 const LIFESPAN: (f64, f64) = (5.0 * 86400.0, 7.0 * 86400.0);
 /// Longest stretch of time simulated after the game was closed.
 pub const MAX_OFFLINE: u64 = 12 * 3600;
+/// How fast needs drain, and how often trouble strikes, while the game is
+/// closed, relative to while it is open. Keeps a cared-for pet alive overnight.
+pub const OFFLINE_PACE: f32 = 0.025;
+/// Chance an awake imp greets you with a prank when the game opens: 1 in this many.
+const WELCOME_PRANK_ODDS: u32 = 10;
 /// Chance of a shiny (alternate colour) hatch: 1 in this many.
 const SHINY_ODDS: u32 = 50;
 /// Plays before adulthood needed for the playful form.
@@ -449,6 +454,9 @@ pub struct Pet {
     /// The game speed setting, set from the journal.
     #[serde(skip)]
     pub speed: Speed,
+    /// True while catching up on time the game was closed; slows decay.
+    #[serde(skip)]
+    pub offline: bool,
     /// Game-time seconds since the last care mistake (sickness or a need
     /// running dry). Used by achievements.
     pub clean_streak: f64,
@@ -595,6 +603,7 @@ impl Pet {
             weather: Weather::Clear,
             sheltered: false,
             speed: Speed::Normal,
+            offline: false,
             clean_streak: 0.0,
             death: None,
             saved_at: now_secs(),
@@ -756,8 +765,9 @@ impl Pet {
             tire_mul *= feel(if self.species == Species::Kobold { 1.6 } else { 1.3 });
         }
 
-        // Game speed.
-        let decay = self.speed.decay();
+        // Game speed, slowed right down for time spent with the game closed.
+        let pace = if self.offline { OFFLINE_PACE } else { 1.0 };
+        let decay = self.speed.decay() * pace;
         hunger_mul *= decay;
         boredom_mul *= decay;
         dirt_mul *= decay;
@@ -784,7 +794,7 @@ impl Pet {
         }
 
         if let Some(t) = self.poop_in.as_mut() {
-            *t -= dt;
+            *t -= dt * pace;
             if *t <= 0.0 {
                 self.poop_in = None;
                 self.poops = (self.poops + 1).min(4);
@@ -792,11 +802,9 @@ impl Pet {
             }
         }
 
-        // Imps get up to mischief.
-        if sp.pranks && !self.asleep && self.messes < 3 && gen_range(0.0, 1.0) < dt / 240.0 {
-            self.messes += 1;
-            self.hygiene -= 8.0;
-            self.happy += 4.0;
+        // Imps get up to mischief, but only with an audience.
+        if !self.offline && self.can_prank() && gen_range(0.0, 1.0) < dt / 240.0 {
+            self.prank();
             events.push(Event::Prank);
         }
 
@@ -804,7 +812,7 @@ impl Pet {
         if !self.sick
             && !sp.never_sick
             && (self.hygiene < 25.0 || self.poops + self.messes >= 3 || self.hunger <= 0.0)
-            && gen_range(0.0, 1.0) < dt / 240.0
+            && gen_range(0.0, 1.0) < dt * pace / 240.0
         {
             self.sick = true;
             events.push(Event::GotSick);
@@ -865,6 +873,27 @@ impl Pet {
             self.phase = Phase::Dead;
             self.asleep = false;
             events.push(Event::Died);
+        }
+    }
+
+    fn can_prank(&self) -> bool {
+        self.phase == Phase::Alive && self.info().pranks && !self.asleep && self.messes < 3
+    }
+
+    fn prank(&mut self) {
+        self.messes += 1;
+        bump(&mut self.hygiene, -8.0);
+        bump(&mut self.happy, 4.0);
+    }
+
+    /// Roll for a prank waiting for the player as the game opens. Returns
+    /// true if one happened.
+    pub fn welcome_prank(&mut self) -> bool {
+        if self.can_prank() && gen_range(0, WELCOME_PRANK_ODDS) == 0 {
+            self.prank();
+            true
+        } else {
+            false
         }
     }
 
@@ -1209,6 +1238,25 @@ mod tests {
     }
 
     #[test]
+    fn cared_for_pet_survives_a_night_away() {
+        for s in Species::ALL {
+            let mut p = as_species(s);
+            p.form = Some(Form::Good);
+            p.growth = ADULT_GROWTH;
+            for v in [&mut p.hunger, &mut p.happy, &mut p.energy, &mut p.hygiene] {
+                *v = 60.0;
+            }
+            p.offline = true;
+            let start = 1_700_000_000;
+            for i in 0..MAX_OFFLINE {
+                p.set_clock(start + i);
+                p.tick(1.0, &mut Vec::new());
+            }
+            assert_eq!(p.phase, Phase::Alive, "{s:?} died offline: {:?}", p.death);
+        }
+    }
+
+    #[test]
     fn kobolds_tire_in_snow() {
         let mut ev = Vec::new();
         let (mut a, mut b) = (as_species(Species::Kobold), as_species(Species::Kobold));
@@ -1230,6 +1278,22 @@ mod tests {
         }
         assert_eq!(p.hunger, 100.0);
         assert_eq!(p.poops, 0);
+    }
+
+    #[test]
+    fn only_awake_imps_prank_on_opening() {
+        let mut goblin = as_species(Species::Goblin);
+        let mut sleepy = as_species(Species::Imp);
+        sleepy.asleep = true;
+        for _ in 0..200 {
+            assert!(!goblin.welcome_prank());
+            assert!(!sleepy.welcome_prank());
+        }
+
+        let mut imp = as_species(Species::Imp);
+        let pranks = (0..200).filter(|_| imp.welcome_prank()).count();
+        assert!(pranks > 0);
+        assert_eq!(imp.messes, 3, "messes cap at 3");
     }
 
     #[test]
