@@ -309,17 +309,18 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         let bg = if pulse { hex("f2c94c") } else if hover { hex("4a4a66") } else { hex("1d1d2b") };
         v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
-        art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
+        art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 2.0, DrawOpts::default());
     }
     if !ui.audio.music_on() {
         // Strike through the note.
         let r = MUSIC_RECT;
         for i in 0..7 {
-            v.rect(r.x + 2.0 + i as f32, r.y + 2.0 + i as f32, 1.0, 1.0, hex("e0504a"));
+            let d = 2.0 * i as f32;
+            v.rect(r.x + 2.0 + d, r.y + 2.0 + d, 2.0, 2.0, hex("e0504a"));
         }
     }
 
-    // Speed badge, unless running at Normal speed.
+    // Speed badge, under the icon row, unless running at Normal speed.
     if pet.speed != Speed::Normal {
         let label = pet.speed.name().to_uppercase();
         let w = art::text_width(&label) + 4.0;
@@ -328,10 +329,10 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             Speed::Hardcore => hex("e0504a"),
             _ => hex("f2c94c"),
         };
-        let x = SETTINGS_RECT.x + SETTINGS_RECT.w + 2.0;
-        v.rect(x, PLAY_Y + 2.0, w, 11.0, hex("0d0d14"));
-        v.rect(x + 1.0, PLAY_Y + 3.0, w - 2.0, 9.0, hex("1d1d2b"));
-        text(v, &label, x + 2.0, PLAY_Y + 5.0, col);
+        let (x, y) = (BOOK_RECT.x, BOOK_RECT.bottom() + 2.0);
+        v.rect(x, y, w, 11.0, hex("0d0d14"));
+        v.rect(x + 1.0, y + 1.0, w - 2.0, 9.0, hex("1d1d2b"));
+        text(v, &label, x + 2.0, y + 3.0, col);
     }
 
     // Frame around the play area.

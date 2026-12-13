@@ -30,15 +30,26 @@ pub const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
     ("MEDS", "ico_meds", KeyCode::Key4, KeyCode::M),
 ];
 
-/// Journal shortcuts in the top-left corner of the play area.
-pub const BOOK_RECT: Rect = Rect { x: 2.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-pub const GRAVES_RECT: Rect = Rect { x: 15.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-pub const SCENES_RECT: Rect = Rect { x: 28.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-pub const STATS_RECT: Rect = Rect { x: 41.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-pub const TROPHY_RECT: Rect = Rect { x: 67.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
-pub const SETTINGS_RECT: Rect = Rect { x: 80.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+/// The icon row along the top of the play area: square buttons with their
+/// 7x7 sprites drawn at 2x, big enough to tap on a phone.
+pub const ICON_SIZE: f32 = 18.0;
+const ICON_STEP: f32 = ICON_SIZE + 4.0;
+
+/// Where the `i`th icon from the left sits; the row is centred in the column.
+const fn icon_rect(i: usize) -> Rect {
+    let left = (VW - (6.0 * ICON_STEP + ICON_SIZE)) / 2.0;
+    Rect { x: left + i as f32 * ICON_STEP, y: PLAY_Y + 2.0, w: ICON_SIZE, h: ICON_SIZE }
+}
+
+/// Journal shortcuts, from the top-left corner of the play area.
+pub const BOOK_RECT: Rect = icon_rect(0);
+pub const GRAVES_RECT: Rect = icon_rect(1);
+pub const SCENES_RECT: Rect = icon_rect(2);
+pub const STATS_RECT: Rect = icon_rect(3);
 /// Music on/off button, beside the journal shortcuts.
-pub const MUSIC_RECT: Rect = Rect { x: 54.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
+pub const MUSIC_RECT: Rect = icon_rect(4);
+pub const TROPHY_RECT: Rect = icon_rect(5);
+pub const SETTINGS_RECT: Rect = icon_rect(6);
 
 /// The icon row along the top of the play area, left to right.
 pub const ICONS: [(Rect, &str); 7] = [

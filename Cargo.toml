@@ -15,13 +15,17 @@ serde_json = "1.0.157"
 package_name = "io.github.jasonbatson.rustpet"
 label = "RustPet"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
-fullscreen = true
+# Not fullscreen: keep the status bar, as other games do, so the window
+# starts below it and a camera punch hole can't cover the needs bars.
+fullscreen = false
 # Launcher icon (the Baby Dragon), drawn by `make icons`.
 res = "android/res"
 icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "userPortrait"
+# No title bar, but the status bar stays (fullscreen = true would hide it).
+"android:theme" = "@android:style/Theme.DeviceDefault.NoActionBar"
 # Required since Android 12 (target SDK 31) for an activity with an intent
 # filter; without it the installer rejects the APK as malformed.
 "android:exported" = "true"
