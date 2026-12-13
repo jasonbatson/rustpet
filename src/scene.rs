@@ -68,7 +68,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         Phase::Egg => {
             text(v, "A MYSTERIOUS EGG", 4.0, 4.0, white);
             text(v, &format!("HATCHING IN {:.0}S", pet.egg_left.max(0.0).ceil()), 4.0, 14.0, dim);
-            text(v, "CLICK THE EGG TO WARM IT UP", 4.0, 24.0, dim);
+            text(v, "TAP THE EGG TO WARM IT UP", 4.0, 24.0, dim);
             text(v, "WHAT MONSTER WILL IT BE?", 4.0, 34.0, dim);
         }
         _ => {
@@ -276,21 +276,29 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
     }
 
+    // Keyboard cursor on the pet: gold corner brackets.
+    if ui.focused(Target::Pet) {
+        let r = pet_rect(ui.pet_x);
+        let gold = hex("f2c94c");
+        for (x, y, sx, sy) in [(r.x, r.y, 1.0, 1.0), (r.right() - 1.0, r.y, -1.0, 1.0), (r.x, r.bottom() - 1.0, 1.0, -1.0), (r.right() - 1.0, r.bottom() - 1.0, -1.0, -1.0)] {
+            v.rect(x.min(x + sx * 3.0), y, 4.0, 1.0, gold);
+            v.rect(x, y.min(y + sy * 3.0), 1.0, 4.0, gold);
+        }
+    }
+
     // Journal shortcuts.
-    let icons = [
-        (BOOK_RECT, "ico_book", ui.book_glow > 0.0),
-        (GRAVES_RECT, "ico_grave", false),
-        (SCENES_RECT, "ico_scene", ui.scene_glow > 0.0),
-        (STATS_RECT, "ico_stats", false),
-        (MUSIC_RECT, "ico_music", false),
-        (TROPHY_RECT, "ico_trophy", ui.trophy_glow > 0.0),
-        (SETTINGS_RECT, "ico_gear", false),
-    ];
-    for (r, icon, glow) in icons {
-        let hover = r.contains(mouse.into());
+    for (i, (r, icon)) in ICONS.into_iter().enumerate() {
+        let glow = match r {
+            BOOK_RECT => ui.book_glow > 0.0,
+            SCENES_RECT => ui.scene_glow > 0.0,
+            TROPHY_RECT => ui.trophy_glow > 0.0,
+            _ => false,
+        };
+        let focused = ui.focused(Target::Icon(i));
+        let hover = r.contains(mouse.into()) || focused;
         let pulse = glow && (t * 4.0).sin() > 0.0;
         let bg = if pulse { hex("f2c94c") } else if hover { hex("4a4a66") } else { hex("1d1d2b") };
-        v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
+        v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
         art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 1.0, DrawOpts::default());
     }
@@ -346,8 +354,9 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     // ------------------------------------------------------------ buttons
     for (i, (label, icon, _, _)) in BUTTONS.iter().enumerate() {
         let r = button_rect(i);
-        let hover = r.contains(mouse.into());
-        v.rect(r.x, r.y, r.w, r.h, hex("0d0d14"));
+        let focused = ui.focused(Target::Care(i));
+        let hover = r.contains(mouse.into()) || focused;
+        v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { hex("4a4a66") } else { hex("33334a") });
         v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
         art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());

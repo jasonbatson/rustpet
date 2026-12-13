@@ -176,6 +176,19 @@ down.
 | V         |        | Cycle sound: sound and music on, music off, or everything off          |
 | Esc       |        | Close the open journal screen; otherwise save and quit                 |
 
+**Mouse or touch only:** every button, icon and the pet can be clicked or
+tapped. Tap the bar along the bottom of a journal screen to go back; on the
+Graveyard and Achievements screens the arrows at its right scroll the list.
+
+**Arrow keys only:** Up/Down (or Left/Right) move a gold highlight over the
+care buttons, the pet and the icons; Enter or Space picks the highlighted one.
+On journal screens Up/Down move through the rows (or scroll), and Enter on
+the bottom bar closes the screen. The first key press just shows the
+highlight, so a stray key never feeds or pats by accident.
+
+The game saves every 15 seconds and whenever its window is minimised or loses
+focus, so closing it any way at all loses very little.
+
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
 or messy surroundings), or a sweat drop (sad).
@@ -301,7 +314,8 @@ FORMS 7/30`. The book icon flashes when you discover something new.
 **Graveyard** (gravestone icon, or **G**) remembers every pet that has died,
 newest first: its name and form, how long it lived, and what it died of (old
 age, sickness, starvation, filth or loneliness). The pet that lived longest is
-shown at the top. Scroll with the arrow keys or the mouse wheel.
+shown at the top. Scroll with the arrow keys, the mouse wheel, or the arrows
+at the bottom right.
 
 Click the bar at the bottom of either screen, or press Esc, to go back to your
 pet. Time keeps passing while the journal is open.

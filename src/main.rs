@@ -28,6 +28,36 @@ fn window_conf() -> Conf {
     }
 }
 
+/// Notices the window being minimised or losing focus (on Android: the app
+/// being paused), so the game can save before it might be killed.
+struct Lifecycle {
+    subscriber: usize,
+    hidden: bool,
+}
+
+impl Lifecycle {
+    fn new() -> Self {
+        Lifecycle { subscriber: utils::register_input_subscriber(), hidden: false }
+    }
+
+    /// Whether the window was hidden since the last call.
+    fn hidden(&mut self) -> bool {
+        utils::repeat_all_miniquad_input(self, self.subscriber);
+        std::mem::take(&mut self.hidden)
+    }
+}
+
+impl miniquad::EventHandler for Lifecycle {
+    fn update(&mut self) {}
+    fn draw(&mut self) {}
+    fn window_minimized_event(&mut self) {
+        self.hidden = true;
+    }
+}
+
+/// Seconds between automatic saves while playing.
+const SAVE_EVERY: f32 = 15.0;
+
 #[macroquad::main(window_conf)]
 async fn main() {
     macroquad::rand::srand(
@@ -62,7 +92,10 @@ async fn main() {
         disguise_t: 5.0,
         screen: Screen::Game,
         scroll: 0,
-        setting: 0,
+        cursor: 0,
+        page_cursor: 0,
+        keys: false,
+        last_mouse: (0.0, 0.0),
         book_glow: 0.0,
         trophy_glow: 0.0,
         scene_glow: 0.0,
@@ -86,7 +119,7 @@ async fn main() {
             p
         }
         Err(save::LoadError::Missing) => {
-            ui.say("An egg! Click it to warm it.");
+            ui.say("An egg! Tap it to warm it.");
             Pet::new_egg()
         }
         Err(save::LoadError::TooNew(_)) => {
@@ -103,6 +136,7 @@ async fn main() {
         journal.save();
     }
 
+    let mut lifecycle = Lifecycle::new();
     let mut events = Vec::new();
     loop {
         let dt = get_frame_time().min(0.25);
@@ -202,8 +236,11 @@ async fn main() {
             ui.audio.play(Sfx::Evolve);
         }
 
+        // Save every few seconds, and straight away when the window is hidden:
+        // the game might not get a quit event (Android kills paused apps).
+        let hidden = lifecycle.hidden();
         ui.save_timer += dt;
-        if ui.save_timer > 15.0 {
+        if ui.save_timer > SAVE_EVERY || hidden {
             ui.save_timer = 0.0;
             pet.save();
         }
@@ -213,14 +250,15 @@ async fn main() {
         }
 
         ui::update_ui(&mut ui, &pet, dt);
+        let focus = ui.page_focus();
         match ui.screen {
             Screen::Game => scene::draw(&view, &ui, &pet, journal.scene(), mouse),
-            Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32),
-            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse),
-            Screen::Settings => screens::draw_settings(&view, &journal, mouse, ui.setting),
-            Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll),
-            Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet),
-            Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll),
+            Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32, focus),
+            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, mouse, focus),
+            Screen::Settings => screens::draw_settings(&view, &journal, mouse, focus),
+            Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll, mouse, focus),
+            Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet, mouse, focus),
+            Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll, mouse, focus),
         }
         next_frame().await;
     }

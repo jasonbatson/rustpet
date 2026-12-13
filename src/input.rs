@@ -1,173 +1,73 @@
 //! Keyboard and mouse handling: screen switching, care buttons and the pet.
+//!
+//! Everything can be reached three ways: with the mouse (or a tap), with the
+//! keyboard shortcuts, and with only Up / Down / Select (Enter or Space) plus
+//! Back (Escape), moving a cursor over the controls.
 
 use crate::achievements;
-use crate::art::{self, VW};
 use crate::audio::Sfx;
 use crate::journal::Journal;
-use crate::pet::{Pet, Phase, Reaction};
+use crate::pet::{Pet, Phase, Reaction, Species};
 use crate::scenery;
 use crate::screens;
 use crate::ui::*;
 use macroquad::prelude::*;
 
+/// This frame's cursor keys.
+#[derive(Default, Clone, Copy)]
+struct Nav {
+    up: bool,
+    down: bool,
+    left: bool,
+    right: bool,
+    select: bool,
+}
+
 /// Handle this frame's input. Returns true if the player asked to quit.
 pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32)) -> bool {
-    let mut pressed: Option<usize> = None;
-    for (i, b) in BUTTONS.iter().enumerate() {
-        if is_key_pressed(b.2) || is_key_pressed(b.3) {
-            pressed = Some(i);
+    let clicked = is_mouse_button_pressed(MouseButton::Left);
+    if clicked || mouse != ui.last_mouse {
+        ui.keys = false;
+    }
+    ui.last_mouse = mouse;
+
+    let mut nav = Nav {
+        up: is_key_pressed(KeyCode::Up),
+        down: is_key_pressed(KeyCode::Down),
+        left: is_key_pressed(KeyCode::Left),
+        right: is_key_pressed(KeyCode::Right),
+        select: is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) || is_key_pressed(KeyCode::Space),
+    };
+    let back = is_key_pressed(KeyCode::Escape);
+    if !ui.keys && (nav.up || nav.down || nav.left || nav.right || nav.select) {
+        // The first key press only shows the cursor, so a stray key never
+        // acts on something the player can't see is selected. A dead pet is
+        // the exception: any button brings a new egg.
+        ui.keys = true;
+        let new_egg = nav.select && ui.screen == Screen::Game && pet.phase == Phase::Dead;
+        if !new_egg {
+            nav = Nav::default();
         }
     }
-        let mut clicked = is_mouse_button_pressed(MouseButton::Left);
 
-    // Journal screens.
-    let footer = Rect::new(0.0, art::VH - 11.0, VW, 11.0);
-    let open = |want: Screen, now: Screen| if now == want { Screen::Game } else { want };
     let screen_before = ui.screen;
-    if clicked && ui.screen == Screen::Game && MUSIC_RECT.contains(mouse.into()) {
-        clicked = false;
-        journal.volume = journal.volume.toggle_music();
-        journal.save();
-        ui.audio.set_volume(journal.volume);
-        ui.say(if journal.volume.music() { "Music on" } else { "Music off" });
-        ui.audio.play(Sfx::Click);
-    }
-    if is_key_pressed(KeyCode::B) || (clicked && ui.screen == Screen::Game && BOOK_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Bestiary, ui.screen);
-        ui.book_glow = 0.0;
-        clicked = false;
-    } else if is_key_pressed(KeyCode::G) || (clicked && ui.screen == Screen::Game && GRAVES_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Graveyard, ui.screen);
-        ui.scroll = 0;
-        clicked = false;
-    } else if is_key_pressed(KeyCode::H) || (clicked && ui.screen == Screen::Game && STATS_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Stats, ui.screen);
-        clicked = false;
-    } else if is_key_pressed(KeyCode::A) || (clicked && ui.screen == Screen::Game && TROPHY_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Achievements, ui.screen);
-        ui.scroll = 0;
-        ui.trophy_glow = 0.0;
-        clicked = false;
-    } else if is_key_pressed(KeyCode::O) || (clicked && ui.screen == Screen::Game && SETTINGS_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Settings, ui.screen);
-        clicked = false;
-    } else if ui.screen == Screen::Settings && clicked && (0..screens::SETTING_ROWS).any(|i| screens::setting_rect(i).contains(mouse.into())) {
-        ui.setting = (0..screens::SETTING_ROWS).find(|i| screens::setting_rect(*i).contains(mouse.into())).unwrap_or(0);
-        change_setting(ui, journal);
-        clicked = false;
-    } else if is_key_pressed(KeyCode::S) || (clicked && ui.screen == Screen::Game && SCENES_RECT.contains(mouse.into())) {
-        ui.screen = open(Screen::Scenery, ui.screen);
-        ui.scene_glow = 0.0;
-        clicked = false;
-    } else if ui.screen == Screen::Scenery && clicked {
-        let picked = scenery::all().enumerate().find(|(i, _)| screens::scene_rect(*i).contains(mouse.into()));
-        if let Some((_, scene)) = picked {
-            if journal.has_scene(scene) && journal.background != scene {
-                journal.background = scene;
-                journal.save();
-                ui.say(format!("Moved to the {}.", scenery::name(scene)));
-            }
-        }
-    } else if ui.screen != Screen::Game && clicked && footer.contains(mouse.into()) {
+    let quit = is_quit_requested() || (back && ui.screen == Screen::Game);
+    if back {
         ui.screen = Screen::Game;
+    } else {
+        shortcuts(ui);
     }
-    let quit = is_quit_requested() || (is_key_pressed(KeyCode::Escape) && ui.screen == Screen::Game);
-    if is_key_pressed(KeyCode::Escape) {
-        ui.screen = Screen::Game;
-    }
-    if ui.screen == Screen::Settings {
-        if is_key_pressed(KeyCode::Down) {
-            ui.setting = (ui.setting + 1) % screens::SETTING_ROWS;
-        }
-        if is_key_pressed(KeyCode::Up) {
-            ui.setting = (ui.setting + screens::SETTING_ROWS - 1) % screens::SETTING_ROWS;
-        }
-        if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Right) {
-            change_setting(ui, journal);
-        }
-    }
-    if ui.screen == Screen::Graveyard || ui.screen == Screen::Achievements {
-        let max = if ui.screen == Screen::Graveyard {
-            journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE)
+    if ui.screen == screen_before {
+        if ui.screen == Screen::Game {
+            game(ui, pet, journal, mouse, clicked, nav);
         } else {
-            achievements::Achievement::ALL.len().saturating_sub(screens::ACHIEVEMENTS_PER_PAGE)
-        };
-        let wheel = mouse_wheel().1;
-        if is_key_pressed(KeyCode::Down) || wheel < 0.0 {
-            ui.scroll = (ui.scroll + 1).min(max);
-        }
-        if is_key_pressed(KeyCode::Up) || wheel > 0.0 {
-            ui.scroll = ui.scroll.saturating_sub(1);
-        }
-    }
-    if ui.screen != Screen::Game {
-        // The pet can't be cared for from the journal.
-        pressed = None;
-        clicked = false;
-    }
-
-    if clicked {
-        for i in 0..BUTTONS.len() {
-            if button_rect(i).contains(mouse.into()) {
-                pressed = Some(i);
-            }
-        }
-    }
-
-    if pet.phase == Phase::Dead {
-        if pressed.is_some() || is_key_pressed(KeyCode::Space) {
-            *pet = Pet::new_egg();
-            ui.anim = None;
-            ui.particles.clear();
-            ui.say("A new egg! Click it to warm it.");
-            ui.audio.play(Sfx::Tap);
-            pet.save();
-        }
-    } else if let Some(i) = pressed {
-        let mess = (pet.poops + pet.messes) as u32;
-        let result = match i {
-            0 => pet.feed(),
-            1 => pet.play(),
-            2 => pet.clean(),
-            _ => pet.medicine(),
-        };
-        let c = &mut journal.counts;
-        match result.1 {
-            Reaction::Ate => c.fed += 1,
-            Reaction::Played => c.played += 1,
-            Reaction::Cured => c.cured += 1,
-            Reaction::Cleaned => c.cleaned += mess,
-            _ => {}
-        }
-        if matches!(result.1, Reaction::Ate | Reaction::Played | Reaction::Cured | Reaction::Cleaned) {
-            journal.save();
-        }
-        ui.react(result);
-        pet.save();
-    } else if clicked && Rect::new(ui.pet_x - 26.0, GROUND_Y - 50.0, 52.0, 52.0).contains(mouse.into()) {
-        match pet.phase {
-            Phase::Egg => {
-                pet.tap_egg();
-                ui.egg_shake = 0.4;
-                ui.audio.play(Sfx::Tap);
-            }
-            Phase::Alive if ui.disguised && !pet.asleep => {
-                ui.say("Surprise! It was a mimic!");
-                ui.reveal();
-                ui.audio.play(Sfx::Pat);
-            }
-            Phase::Alive if !pet.asleep && ui.pat_cooldown <= 0.0 => {
-                pet.happy = (pet.happy + 2.0).min(100.0);
-                ui.pat_cooldown = 1.5;
-                ui.audio.play(Sfx::Pat);
-                ui.spawn("heart", ui.pet_x, GROUND_Y - 44.0, 0.0, -12.0, 1.2);
-            }
-            _ => {}
+            page(ui, journal, mouse, clicked, nav);
         }
     }
 
     if ui.screen != screen_before {
         ui.audio.play(Sfx::Click);
+        opened(ui);
     }
 
     // Game speed and sound.
@@ -178,4 +78,247 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
         cycle_volume(ui, journal);
     }
     quit
+}
+
+/// Open `want`, or close it if it is already open.
+fn toggle(ui: &mut Ui, want: Screen) {
+    ui.screen = if ui.screen == want { Screen::Game } else { want };
+}
+
+/// The journal screens' letter shortcuts, which work from any screen.
+fn shortcuts(ui: &mut Ui) {
+    let keys = [
+        (KeyCode::B, Screen::Bestiary),
+        (KeyCode::G, Screen::Graveyard),
+        (KeyCode::H, Screen::Stats),
+        (KeyCode::A, Screen::Achievements),
+        (KeyCode::O, Screen::Settings),
+        (KeyCode::S, Screen::Scenery),
+    ];
+    if let Some((_, screen)) = keys.iter().find(|(k, _)| is_key_pressed(*k)) {
+        toggle(ui, *screen);
+    }
+}
+
+/// Reset the per-screen state after switching screens.
+fn opened(ui: &mut Ui) {
+    // Journal screens start with the cursor on the back button, so Select
+    // closes them straight away.
+    ui.page_cursor = page_items(ui.screen);
+    match ui.screen {
+        Screen::Bestiary => ui.book_glow = 0.0,
+        Screen::Achievements => ui.trophy_glow = 0.0,
+        Screen::Scenery => ui.scene_glow = 0.0,
+        _ => {}
+    }
+    if matches!(ui.screen, Screen::Graveyard | Screen::Achievements) {
+        ui.scroll = 0;
+    }
+}
+
+/// The game screen: care buttons, the pet and the icon row.
+fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), clicked: bool, nav: Nav) {
+    let n = Target::COUNT;
+    if nav.down || nav.right {
+        ui.cursor = (ui.cursor + 1) % n;
+    }
+    if nav.up || nav.left {
+        ui.cursor = (ui.cursor + n - 1) % n;
+    }
+
+    let m: Vec2 = mouse.into();
+    let target = if nav.select {
+        Some(Target::at(ui.cursor))
+    } else if clicked {
+        let icon = ICONS.iter().position(|(r, _)| r.contains(m)).map(Target::Icon);
+        let care = (0..BUTTONS.len()).find(|i| button_rect(*i).contains(m)).map(Target::Care);
+        let at_pet = pet_rect(ui.pet_x).contains(m).then_some(Target::Pet);
+        icon.or(care).or(at_pet)
+    } else {
+        BUTTONS
+            .iter()
+            .position(|b| is_key_pressed(b.2) || is_key_pressed(b.3))
+            .map(Target::Care)
+    };
+
+    match target {
+        Some(Target::Icon(i)) => icon(ui, journal, i),
+        Some(Target::Care(_) | Target::Pet) if pet.phase == Phase::Dead => {
+            *pet = Pet::new_egg();
+            ui.anim = None;
+            ui.particles.clear();
+            ui.say("A new egg! Tap it to warm it.");
+            ui.audio.play(Sfx::Tap);
+            pet.save();
+        }
+        Some(Target::Care(i)) => care(ui, pet, journal, i),
+        Some(Target::Pet) => touch_pet(ui, pet),
+        None => {}
+    }
+}
+
+/// One of the icons along the top of the play area, by index into `ICONS`.
+fn icon(ui: &mut Ui, journal: &mut Journal, i: usize) {
+    match i {
+        0 => toggle(ui, Screen::Bestiary),
+        1 => toggle(ui, Screen::Graveyard),
+        2 => toggle(ui, Screen::Scenery),
+        3 => toggle(ui, Screen::Stats),
+        4 => {
+            journal.volume = journal.volume.toggle_music();
+            journal.save();
+            ui.audio.set_volume(journal.volume);
+            ui.say(if journal.volume.music() { "Music on" } else { "Music off" });
+            ui.audio.play(Sfx::Click);
+        }
+        5 => toggle(ui, Screen::Achievements),
+        _ => toggle(ui, Screen::Settings),
+    }
+}
+
+/// Feed, play, clean or medicine, by index into `BUTTONS`.
+fn care(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
+    let mess = (pet.poops + pet.messes) as u32;
+    let result = match i {
+        0 => pet.feed(),
+        1 => pet.play(),
+        2 => pet.clean(),
+        _ => pet.medicine(),
+    };
+    let c = &mut journal.counts;
+    match result.1 {
+        Reaction::Ate => c.fed += 1,
+        Reaction::Played => c.played += 1,
+        Reaction::Cured => c.cured += 1,
+        Reaction::Cleaned => c.cleaned += mess,
+        _ => {}
+    }
+    if matches!(result.1, Reaction::Ate | Reaction::Played | Reaction::Cured | Reaction::Cleaned) {
+        journal.save();
+    }
+    ui.react(result);
+    pet.save();
+}
+
+/// Tap the egg, pat the pet, or catch a mimic out.
+fn touch_pet(ui: &mut Ui, pet: &mut Pet) {
+    match pet.phase {
+        Phase::Egg => {
+            pet.tap_egg();
+            ui.egg_shake = 0.4;
+            ui.audio.play(Sfx::Tap);
+        }
+        Phase::Alive if ui.disguised && !pet.asleep => {
+            ui.say("Surprise! It was a mimic!");
+            ui.reveal();
+            ui.audio.play(Sfx::Pat);
+        }
+        Phase::Alive if !pet.asleep && ui.pat_cooldown <= 0.0 => {
+            pet.happy = (pet.happy + 2.0).min(100.0);
+            ui.pat_cooldown = 1.5;
+            ui.audio.play(Sfx::Pat);
+            ui.spawn("heart", ui.pet_x, GROUND_Y - 44.0, 0.0, -12.0, 1.2);
+        }
+        _ => {}
+    }
+}
+
+/// How many things the cursor can select on a journal screen, not counting
+/// the back button, which comes after them. Scrolling screens use Up/Down to
+/// scroll instead, so have none.
+pub fn page_items(screen: Screen) -> usize {
+    match screen {
+        Screen::Bestiary => Species::ALL.len(),
+        Screen::Scenery => scenery::all().count(),
+        Screen::Settings => screens::SETTING_ROWS,
+        _ => 0,
+    }
+}
+
+/// How far a scrolling screen can scroll, or None if it doesn't scroll.
+fn max_scroll(screen: Screen, journal: &Journal) -> Option<usize> {
+    match screen {
+        Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE)),
+        Screen::Achievements => {
+            Some(achievements::Achievement::ALL.len().saturating_sub(screens::ACHIEVEMENTS_PER_PAGE))
+        }
+        _ => None,
+    }
+}
+
+/// A journal screen: the bestiary, graveyard, backgrounds, stats, settings
+/// or achievements.
+fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, nav: Nav) {
+    let m: Vec2 = mouse.into();
+    let items = page_items(ui.screen);
+    let back = items;
+
+    if let Some(max) = max_scroll(ui.screen, journal) {
+        let wheel = mouse_wheel().1;
+        let arrows = max > 0;
+        if nav.down || wheel < 0.0 || (clicked && arrows && screens::SCROLL_DOWN.contains(m)) {
+            ui.scroll = (ui.scroll + 1).min(max);
+        }
+        if nav.up || wheel > 0.0 || (clicked && arrows && screens::SCROLL_UP.contains(m)) {
+            ui.scroll = ui.scroll.saturating_sub(1);
+        }
+        if clicked && arrows && (screens::SCROLL_UP.contains(m) || screens::SCROLL_DOWN.contains(m)) {
+            return;
+        }
+    } else {
+        if nav.down {
+            ui.page_cursor = (ui.page_cursor + 1) % (items + 1);
+        }
+        if nav.up {
+            ui.page_cursor = (ui.page_cursor + items) % (items + 1);
+        }
+    }
+
+    if clicked && screens::FOOTER.contains(m) {
+        ui.screen = Screen::Game;
+        return;
+    }
+
+    match ui.screen {
+        Screen::Settings => {
+            let row = (0..screens::SETTING_ROWS).find(|i| screens::setting_rect(*i).contains(m));
+            if let (true, Some(i)) = (clicked, row) {
+                ui.page_cursor = i;
+                change_setting(ui, journal);
+                return;
+            }
+            if (nav.select || nav.right) && ui.page_cursor < items {
+                change_setting(ui, journal);
+                return;
+            }
+        }
+        Screen::Scenery => {
+            let tapped = (0..items).find(|i| screens::scene_rect(*i).contains(m));
+            if let (true, Some(i)) = (clicked, tapped) {
+                use_scene(ui, journal, i);
+            }
+            if nav.select && ui.page_cursor < items {
+                use_scene(ui, journal, ui.page_cursor);
+                return;
+            }
+        }
+        _ => {}
+    }
+
+    // Select on the back button closes the screen. Screens with nothing else
+    // to select only have the back button.
+    if nav.select && (ui.page_cursor == back || ui.screen != Screen::Bestiary) {
+        ui.screen = Screen::Game;
+    }
+}
+
+/// Move to the `i`th background, if it is unlocked.
+fn use_scene(ui: &mut Ui, journal: &mut Journal, i: usize) {
+    let Some(scene) = scenery::all().nth(i) else { return };
+    if journal.has_scene(scene) && journal.background != scene {
+        journal.background = scene;
+        journal.save();
+        ui.say(format!("Moved to the {}.", scenery::name(scene)));
+        ui.audio.play(Sfx::Click);
+    }
 }

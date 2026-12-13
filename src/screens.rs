@@ -30,10 +30,40 @@ fn background(v: &View) {
     v.rect(0.0, 0.0, VW, 15.0, hex("14141f"));
 }
 
-fn footer(v: &View, s: &str) {
-    v.rect(0.0, VH - 11.0, VW, 11.0, hex("14141f"));
-    let x = ((VW - text_width(s)) / 2.0).round();
-    text(v, &s.to_uppercase(), x, VH - 8.0, hex("8a8aa0"));
+/// The footer along the bottom of every journal screen. The whole footer is
+/// a back button.
+pub const FOOTER: Rect = Rect { x: 0.0, y: VH - 11.0, w: VW, h: 11.0 };
+/// Scroll buttons at the right of the footer, on screens that scroll.
+pub const SCROLL_UP: Rect = Rect { x: VW - 24.0, y: VH - 11.0, w: 11.0, h: 11.0 };
+pub const SCROLL_DOWN: Rect = Rect { x: VW - 12.0, y: VH - 11.0, w: 11.0, h: 11.0 };
+
+/// Draw the footer: `hint` normally, or "< BACK" when the mouse is over it or
+/// the keyboard cursor is on it (`focused`). `arrows` adds scroll buttons.
+fn footer(v: &View, hint: &str, mouse: (f32, f32), focused: bool, arrows: bool) {
+    let m: Vec2 = mouse.into();
+    let on_arrows = arrows && (SCROLL_UP.contains(m) || SCROLL_DOWN.contains(m));
+    let lit = focused || (FOOTER.contains(m) && !on_arrows);
+    let dim = hex("8a8aa0");
+    v.rect(FOOTER.x, FOOTER.y, FOOTER.w, FOOTER.h, if lit { hex("33334a") } else { hex("14141f") });
+    if lit {
+        let s = "< BACK";
+        text(v, s, ((VW - text_width(s)) / 2.0).round(), VH - 8.0, hex("f2c94c"));
+    } else {
+        text(v, "<", 3.0, VH - 8.0, dim);
+        let x = ((VW - text_width(hint)) / 2.0).round();
+        text(v, &hint.to_uppercase(), x, VH - 8.0, dim);
+    }
+    if arrows {
+        for (r, up) in [(SCROLL_UP, true), (SCROLL_DOWN, false)] {
+            let bg = if r.contains(m) { hex("4a4a66") } else { hex("23233a") };
+            v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
+            for k in 0..3 {
+                let row = if up { k } else { 2 - k };
+                let w = 1.0 + 2.0 * row as f32;
+                v.rect(r.x + 5.0 - row as f32, r.y + 4.0 + k as f32, w, 1.0, hex("f0f0f0"));
+            }
+        }
+    }
 }
 
 /// Where the `i`th scene thumbnail sits on the picker screen.
@@ -44,7 +74,7 @@ pub fn scene_rect(i: usize) -> Rect {
 
 /// The background picker. Returns nothing; clicks are handled by the caller
 /// using `scene_rect`.
-pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32) {
+pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32, focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -60,8 +90,9 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32) {
         let r = scene_rect(i);
         let open = j.has_scene(scene);
         let chosen = j.scene() == scene;
-        let over = r.contains(mouse.into());
-        let frame = if chosen { gold } else if over { hex("8a8aa0") } else { hex("0d0d14") };
+        let focused = focus == Some(i);
+        let over = r.contains(mouse.into()) || focused;
+        let frame = if focused { white } else if chosen { gold } else if over { hex("8a8aa0") } else { hex("0d0d14") };
         v.rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, frame);
         if open {
             scenery::draw(&v.sub(r.x, r.y, r.w / scenery::W), scene, t);
@@ -76,13 +107,14 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32) {
         if over {
             hover = Some(match scene {
                 _ if chosen => format!("{} (in use)", scenery::name(scene)),
-                _ if open => format!("Click: use {}", scenery::name(scene)),
+                _ if open => format!("Use the {}", scenery::name(scene)),
                 Some(s) => format!("??? - hatch a {} monster", s.rarity().to_lowercase()),
                 None => unreachable!("the Meadow is always unlocked"),
             });
         }
     }
-    footer(v, hover.as_deref().unwrap_or("S: close   click a scene to use it"));
+    let back = focus == Some(scenery::all().count());
+    footer(v, hover.as_deref().unwrap_or("S: close   pick a scene"), mouse, back, false);
 }
 
 /// Long-form age: "3d 4h", "5h 12m" or "12m".
@@ -98,7 +130,7 @@ pub fn fmt_lifetime(secs: f64) -> String {
     }
 }
 
-pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32)) {
+pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -124,7 +156,9 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32)) {
         let info = s.info();
         let y = 24.0 + i as f32 * 16.0;
         let known = j.species.contains(&s);
-        if i % 2 == 0 {
+        if focus == Some(i) {
+            v.rect(0.0, y, VW, 16.0, hex("3a3a58"));
+        } else if i % 2 == 0 {
             v.rect(0.0, y, VW, 16.0, hex("23233a"));
         }
 
@@ -139,7 +173,7 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32)) {
         if j.shinies.contains(&s) {
             text(v, "*", 22.0 + text_width(s.rarity()) + 3.0, y + 9.0, gold);
         }
-        if Rect::new(0.0, y, 92.0, 16.0).contains(mouse.into()) {
+        if focus == Some(i) || Rect::new(0.0, y, 92.0, 16.0).contains(mouse.into()) {
             hover = Some(if known {
                 format!("{} - {}", info.name, info.blurb)
             } else {
@@ -166,10 +200,11 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32)) {
         }
     }
 
-    footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"));
+    let back = focus == Some(Species::ALL.len());
+    footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"), mouse, back, false);
 }
 
-pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize) {
+pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -185,7 +220,7 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize) {
         text(v, msg, ((VW - text_width(msg)) / 2.0).round(), 100.0, white);
         let msg = "LONG MAY THEY LIVE!";
         text(v, msg, ((VW - text_width(msg)) / 2.0).round(), 108.0, dim);
-        footer(v, "G: close   B: bestiary");
+        footer(v, "G: close   B: bestiary", mouse, focus.is_some(), false);
         return;
     }
 
@@ -220,11 +255,11 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize) {
     }
 
     let more = j.graves.len() > GRAVES_PER_PAGE;
-    footer(v, if more { "Up/Down: scroll   G: close" } else { "G: close   B: bestiary" });
+    footer(v, if more { "G: close" } else { "G: close   B: bestiary" }, mouse, focus.is_some(), more);
 }
 
 /// Lifetime statistics and the most recent pets.
-pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet) {
+pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -282,7 +317,7 @@ pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet) {
         text(v, &line, 22.0, y, if g.shiny { gold } else { white });
     }
 
-    footer(v, "H: close   G: graveyard");
+    footer(v, "H: close   G: graveyard", mouse, focus.is_some(), false);
 }
 
 /// The settings rows: sound, game speed, background.
@@ -293,7 +328,7 @@ pub fn setting_rect(i: usize) -> Rect {
     Rect::new(6.0, 22.0 + i as f32 * 26.0, VW - 12.0, 22.0)
 }
 
-pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), selected: usize) {
+pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -309,23 +344,24 @@ pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), selected: usize) 
     for (i, (label, value, hint)) in rows.iter().enumerate() {
         let r = setting_rect(i);
         let over = r.contains(mouse.into());
-        let frame = if i == selected { gold } else if over { dim } else { hex("0d0d14") };
+        let selected = focus == Some(i);
+        let frame = if selected { gold } else if over { dim } else { hex("0d0d14") };
         v.rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, frame);
         v.rect(r.x, r.y, r.w, r.h, if over { hex("33334a") } else { hex("23233a") });
         text(v, label, r.x + 4.0, r.y + 4.0, dim);
-        text(v, &value.to_uppercase(), r.x + 4.0, r.y + 12.0, if i == selected { gold } else { white });
-        if over {
+        text(v, &value.to_uppercase(), r.x + 4.0, r.y + 12.0, if selected { gold } else { white });
+        if over || selected {
             hover = Some(*hint);
         }
     }
-    footer(v, hover.unwrap_or("O: close   up/down select   enter/click change"));
+    footer(v, hover.unwrap_or("O: close   pick to change"), mouse, focus == Some(SETTING_ROWS), false);
 }
 
 /// Achievements shown per page.
 pub const ACHIEVEMENTS_PER_PAGE: usize = 8;
 
 /// Achievements. Locked ones show only a name; how to earn them stays hidden.
-pub fn draw_achievements(v: &View, j: &Journal, scroll: usize) {
+pub fn draw_achievements(v: &View, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
@@ -348,5 +384,5 @@ pub fn draw_achievements(v: &View, j: &Journal, scroll: usize) {
         text(v, &line, 22.0, y + 11.0, dim);
     }
     let more = Achievement::ALL.len() > ACHIEVEMENTS_PER_PAGE;
-    footer(v, if more { "Up/Down: scroll   A: close" } else { "A: close" });
+    footer(v, "A: close", mouse, focus.is_some(), more);
 }

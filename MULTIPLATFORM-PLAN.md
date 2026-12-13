@@ -39,7 +39,12 @@ Only the ESP32 needs a separate backend: macroquad already builds for Android.
 | Time | `SystemTime::now()` drives offline decay | ESP32 needs an RTC or NTP |
 | Input | Mouse clicks plus keyboard shortcuts (B/G/H/A/O/S, Esc, Up/Down/Enter/Space) | Needs touch-only and button-only paths |
 
-## Phase 1: groundwork on desktop (benefits every target)
+## Phase 1: groundwork on desktop (benefits every target) - done
+
+Implemented: saves every 15 s and on minimise/focus loss (miniquad's
+`window_minimized_event`, which is also Android's Pause); every journal
+screen's footer is a back button, with tap-to-scroll arrows on long lists; a
+keyboard cursor covers every control on every screen with Up/Down/Select/Back.
 
 No new platforms yet: everything here can be tested with `make run` and `make test`.
 

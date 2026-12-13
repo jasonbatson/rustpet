@@ -36,6 +36,43 @@ pub const SETTINGS_RECT: Rect = Rect { x: 80.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.
 /// Music on/off button, beside the journal shortcuts.
 pub const MUSIC_RECT: Rect = Rect { x: 54.0, y: PLAY_Y + 2.0, w: 11.0, h: 11.0 };
 
+/// The icon row along the top of the play area, left to right.
+pub const ICONS: [(Rect, &str); 7] = [
+    (BOOK_RECT, "ico_book"),
+    (GRAVES_RECT, "ico_grave"),
+    (SCENES_RECT, "ico_scene"),
+    (STATS_RECT, "ico_stats"),
+    (MUSIC_RECT, "ico_music"),
+    (TROPHY_RECT, "ico_trophy"),
+    (SETTINGS_RECT, "ico_gear"),
+];
+
+/// What the keyboard cursor can select on the game screen, in Up/Down order:
+/// the care buttons, then the pet, then the icons.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Target {
+    Care(usize),
+    Pet,
+    Icon(usize),
+}
+
+impl Target {
+    pub const COUNT: usize = BUTTONS.len() + 1 + ICONS.len();
+
+    pub fn at(i: usize) -> Target {
+        match i % Self::COUNT {
+            i if i < BUTTONS.len() => Target::Care(i),
+            i if i == BUTTONS.len() => Target::Pet,
+            i => Target::Icon(i - BUTTONS.len() - 1),
+        }
+    }
+}
+
+/// Where the pet can be clicked or tapped.
+pub fn pet_rect(pet_x: f32) -> Rect {
+    Rect::new(pet_x - 26.0, GROUND_Y - 50.0, 52.0, 52.0)
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Screen {
     Game,
@@ -89,8 +126,16 @@ pub struct Ui {
     pub screen: Screen,
     /// First grave shown on the graveyard screen.
     pub scroll: usize,
-    /// Selected row on the settings screen.
-    pub setting: usize,
+    /// Keyboard cursor on the game screen, an index for `Target::at`.
+    pub cursor: usize,
+    /// Keyboard cursor on a journal screen. The last position is the footer's
+    /// back button.
+    pub page_cursor: usize,
+    /// Whether the keyboard cursor is showing. Arrow keys show it; moving or
+    /// clicking the mouse hides it.
+    pub keys: bool,
+    /// Mouse position last frame, to notice it moving.
+    pub last_mouse: (f32, f32),
     /// Seconds left to highlight the bestiary icon after a new discovery.
     pub book_glow: f32,
     pub trophy_glow: f32,
@@ -106,6 +151,16 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// Whether the keyboard cursor is on `t` on the game screen.
+    pub fn focused(&self, t: Target) -> bool {
+        self.keys && Target::at(self.cursor) == t
+    }
+
+    /// The keyboard cursor on a journal screen, if showing.
+    pub fn page_focus(&self) -> Option<usize> {
+        self.keys.then_some(self.page_cursor)
+    }
+
     pub fn say(&mut self, msg: impl Into<String>) {
         self.msg = msg.into();
         self.msg_t = 4.0;
@@ -187,7 +242,7 @@ pub fn cycle_volume(ui: &mut Ui, journal: &mut Journal) {
 
 /// Change the selected row on the settings screen.
 pub fn change_setting(ui: &mut Ui, journal: &mut Journal) {
-    match ui.setting {
+    match ui.page_cursor {
         0 => cycle_volume(ui, journal),
         1 => cycle_speed(ui, journal),
         _ => ui.screen = Screen::Scenery,
@@ -315,4 +370,21 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         p.life -= dt;
     }
     ui.particles.retain(|p| p.life > 0.0 && p.y > PLAY_Y);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_visits_every_control_once() {
+        let all: Vec<Target> = (0..Target::COUNT).map(Target::at).collect();
+        assert_eq!(all[0], Target::Care(0));
+        assert_eq!(all[BUTTONS.len()], Target::Pet);
+        assert_eq!(all[Target::COUNT - 1], Target::Icon(ICONS.len() - 1));
+        for (i, t) in all.iter().enumerate() {
+            assert!(!all[..i].contains(t), "{t:?} appears twice");
+        }
+        assert_eq!(Target::at(Target::COUNT), Target::Care(0), "wraps around");
+    }
 }
