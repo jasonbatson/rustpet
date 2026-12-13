@@ -1,14 +1,17 @@
 //! Full-window journal screens: the Bestiary and the Graveyard.
 
-use crate::art::{hex, text, text_width, Art, DrawOpts, PetSprite, View, VH, VW};
+use crate::art::{hex, text, text_width, Art, DrawOpts, PetSprite, View, VW};
 use crate::achievements::Achievement;
 use crate::journal::Journal;
 use crate::pet::{DeathCause, Form, Pet, Phase, Species};
 use crate::scenery;
 use macroquad::prelude::*;
 
-/// Graves shown per page.
-pub const GRAVES_PER_PAGE: usize = 8;
+/// Graves shown per page, on a screen `h` virtual pixels tall: 8 on the
+/// smallest.
+pub fn graves_per_page(h: f32) -> usize {
+    ((h - 11.0 - 26.0) / 19.0).floor().max(1.0) as usize
+}
 
 const SILHOUETTE: &str = "0a0a12";
 
@@ -26,35 +29,53 @@ fn form_hint(f: Form) -> &'static str {
 }
 
 fn background(v: &View) {
-    v.rect(0.0, 0.0, VW, VH, hex("1d1d2b"));
-    v.rect(0.0, 0.0, VW, 15.0, hex("14141f"));
+    clear_background(hex("1d1d2b"));
+    v.rect(v.x0, 0.0, v.w(), 15.0, hex("14141f"));
 }
 
-/// The footer along the bottom of every journal screen. The whole footer is
-/// a back button.
-pub const FOOTER: Rect = Rect { x: 0.0, y: VH - 11.0, w: VW, h: 11.0 };
+/// A stripe the full width of the window, behind a row of a list.
+fn stripe(v: &View, y: f32, h: f32, c: Color) {
+    v.rect(v.x0, y, v.w(), h, c);
+}
+
+/// The footer along the bottom of every journal screen, on a screen `h`
+/// virtual pixels tall. The whole footer is a back button.
+pub fn footer_rect(h: f32) -> Rect {
+    Rect::new(0.0, h - 11.0, VW, 11.0)
+}
+
 /// Scroll buttons at the right of the footer, on screens that scroll.
-pub const SCROLL_UP: Rect = Rect { x: VW - 24.0, y: VH - 11.0, w: 11.0, h: 11.0 };
-pub const SCROLL_DOWN: Rect = Rect { x: VW - 12.0, y: VH - 11.0, w: 11.0, h: 11.0 };
+pub fn scroll_up(h: f32) -> Rect {
+    Rect::new(VW - 24.0, h - 11.0, 11.0, 11.0)
+}
+
+pub fn scroll_down(h: f32) -> Rect {
+    Rect::new(VW - 12.0, h - 11.0, 11.0, 11.0)
+}
 
 /// Draw the footer: `hint` normally, or "< BACK" when the mouse is over it or
 /// the keyboard cursor is on it (`focused`). `arrows` adds scroll buttons.
 fn footer(v: &View, hint: &str, mouse: (f32, f32), focused: bool, arrows: bool) {
     let m: Vec2 = mouse.into();
-    let on_arrows = arrows && (SCROLL_UP.contains(m) || SCROLL_DOWN.contains(m));
-    let lit = focused || (FOOTER.contains(m) && !on_arrows);
+    let (foot, up, down) = (footer_rect(v.h), scroll_up(v.h), scroll_down(v.h));
+    let on_arrows = arrows && (up.contains(m) || down.contains(m));
+    let lit = focused || (foot.contains(m) && !on_arrows);
     let dim = hex("8a8aa0");
-    v.rect(FOOTER.x, FOOTER.y, FOOTER.w, FOOTER.h, if lit { hex("33334a") } else { hex("14141f") });
+    stripe(v, foot.y, foot.h, hex("14141f"));
+    if lit {
+        v.rect(foot.x, foot.y, foot.w, foot.h, hex("33334a"));
+    }
+    let y = foot.y + 3.0;
     if lit {
         let s = "< BACK";
-        text(v, s, ((VW - text_width(s)) / 2.0).round(), VH - 8.0, hex("f2c94c"));
+        text(v, s, ((VW - text_width(s)) / 2.0).round(), y, hex("f2c94c"));
     } else {
-        text(v, "<", 3.0, VH - 8.0, dim);
+        text(v, "<", 3.0, y, dim);
         let x = ((VW - text_width(hint)) / 2.0).round();
-        text(v, &hint.to_uppercase(), x, VH - 8.0, dim);
+        text(v, &hint.to_uppercase(), x, y, dim);
     }
     if arrows {
-        for (r, up) in [(SCROLL_UP, true), (SCROLL_DOWN, false)] {
+        for (r, up) in [(up, true), (down, false)] {
             let bg = if r.contains(m) { hex("4a4a66") } else { hex("23233a") };
             v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
             for k in 0..3 {
@@ -95,7 +116,7 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32, focus: Opti
         let frame = if focused { white } else if chosen { gold } else if over { hex("8a8aa0") } else { hex("0d0d14") };
         v.rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, frame);
         if open {
-            scenery::draw(&v.sub(r.x, r.y, r.w / scenery::W), scene, t);
+            scenery::draw(&v.sub(r.x, r.y, r.w / scenery::W), scenery::Area::DESIGN, scene, t);
         } else {
             v.rect(r.x, r.y, r.w, r.h, hex(SILHOUETTE));
             text(v, "?", r.x + 23.0, r.y + 12.0, dim);
@@ -157,9 +178,9 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
         let y = 24.0 + i as f32 * 16.0;
         let known = j.species.contains(&s);
         if focus == Some(i) {
-            v.rect(0.0, y, VW, 16.0, hex("3a3a58"));
+            stripe(v, y, 16.0, hex("3a3a58"));
         } else if i % 2 == 0 {
-            v.rect(0.0, y, VW, 16.0, hex("23233a"));
+            stripe(v, y, 16.0, hex("23233a"));
         }
 
         let opts = DrawOpts {
@@ -229,10 +250,11 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f
         text(v, &s, 4.0, 18.0, gold);
     }
 
-    for (row, g) in j.graves.iter().rev().skip(scroll).take(GRAVES_PER_PAGE).enumerate() {
+    let per_page = graves_per_page(v.h);
+    for (row, g) in j.graves.iter().rev().skip(scroll).take(per_page).enumerate() {
         let y = 26.0 + row as f32 * 19.0;
         if row % 2 == 0 {
-            v.rect(0.0, y - 1.0, VW, 19.0, hex("23233a"));
+            stripe(v, y - 1.0, 19.0, hex("23233a"));
         }
         let info = g.species.info();
         let key = g.form.map(|f| look_key(g.species, f));
@@ -254,7 +276,7 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f
         text(v, &line, 22.0, y + 10.0, dim);
     }
 
-    let more = j.graves.len() > GRAVES_PER_PAGE;
+    let more = j.graves.len() > per_page;
     footer(v, if more { "G: close" } else { "G: close   B: bestiary" }, mouse, focus.is_some(), more);
 }
 
@@ -306,7 +328,9 @@ pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet, mouse: (f32, f32)
         let line = if pet.phase == Phase::Dead { "NONE YET" } else { "NO PET HAS DIED YET" };
         text(v, line, 4.0, 118.0, dim);
     }
-    for (row, g) in j.graves.iter().rev().take(2).enumerate() {
+    // Two on the smallest screen; more if there is room.
+    let recent = 2 + ((v.h - 200.0) / 18.0).floor().max(0.0) as usize;
+    for (row, g) in j.graves.iter().rev().take(recent).enumerate() {
         let y = 120.0 + row as f32 * 18.0;
         let info = g.species.info();
         let key = g.form.map(|f| look_key(g.species, f));
@@ -357,8 +381,11 @@ pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), focus: Option<usi
     footer(v, hover.unwrap_or("O: close   pick to change"), mouse, focus == Some(SETTING_ROWS), false);
 }
 
-/// Achievements shown per page.
-pub const ACHIEVEMENTS_PER_PAGE: usize = 8;
+/// Achievements shown per page, on a screen `h` virtual pixels tall: 8 on
+/// the smallest.
+pub fn achievements_per_page(h: f32) -> usize {
+    ((h - 11.0 - 20.0) / 21.0).floor().max(1.0) as usize
+}
 
 /// Achievements. Locked ones show only a name; how to earn them stays hidden.
 pub fn draw_achievements(v: &View, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
@@ -370,10 +397,11 @@ pub fn draw_achievements(v: &View, j: &Journal, scroll: usize, mouse: (f32, f32)
     let count = format!("{}/{}", j.achievements.len(), Achievement::ALL.len());
     text(v, &count, VW - 4.0 - text_width(&count), 3.0, dim);
 
-    for (row, a) in Achievement::ALL.iter().skip(scroll).take(ACHIEVEMENTS_PER_PAGE).enumerate() {
+    let per_page = achievements_per_page(v.h);
+    for (row, a) in Achievement::ALL.iter().skip(scroll).take(per_page).enumerate() {
         let y = 20.0 + row as f32 * 21.0;
         if row % 2 == 0 {
-            v.rect(0.0, y - 1.0, VW, 21.0, hex("23233a"));
+            stripe(v, y - 1.0, 21.0, hex("23233a"));
         }
         let got = j.has_achievement(*a);
         v.rect(4.0, y + 2.0, 12.0, 12.0, hex("0d0d14"));
@@ -383,6 +411,21 @@ pub fn draw_achievements(v: &View, j: &Journal, scroll: usize, mouse: (f32, f32)
         let line = if got { a.condition().to_uppercase() } else { "???".to_string() };
         text(v, &line, 22.0, y + 11.0, dim);
     }
-    let more = Achievement::ALL.len() > ACHIEVEMENTS_PER_PAGE;
+    let more = Achievement::ALL.len() > per_page;
     footer(v, "A: close", mouse, focus.is_some(), more);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_fit_above_the_footer() {
+        for h in [200.0, 216.0, 374.0, 1000.0] {
+            let foot = footer_rect(h).y;
+            assert!(26.0 + graves_per_page(h) as f32 * 19.0 - 1.0 <= foot, "graves at {h}");
+            assert!(20.0 + achievements_per_page(h) as f32 * 21.0 - 1.0 <= foot, "achievements at {h}");
+        }
+        assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
+    }
 }

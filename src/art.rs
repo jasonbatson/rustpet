@@ -8,21 +8,47 @@ use std::collections::HashMap;
 pub const VW: f32 = 160.0;
 pub const VH: f32 = 200.0;
 
-/// Maps virtual pixels to window pixels using the largest integer scale that fits.
+/// Maps virtual pixels to window pixels using the largest integer scale at
+/// which the 160x200 layout fits.
+///
+/// The window usually has room to spare in one direction, so the virtual
+/// screen is bigger than 160x200: the layout's 160-pixel column sits in the
+/// middle, and full-width things (backgrounds, the play area) stretch from
+/// `x0` to `x1`. The virtual screen runs from y = 0 down to `h`.
 pub struct View {
     pub s: f32,
     pub ox: f32,
     pub oy: f32,
+    /// Left and right edges of the window, in this view's coordinates.
+    pub x0: f32,
+    pub x1: f32,
+    /// Bottom edge of the window, in this view's coordinates.
+    pub h: f32,
 }
 
 impl View {
     pub fn fit() -> View {
-        let s = (screen_width() / VW).min(screen_height() / VH).floor().max(1.0);
+        View::fit_to(screen_width(), screen_height())
+    }
+
+    fn fit_to(sw: f32, sh: f32) -> View {
+        let s = (sw / VW).min(sh / VH).floor().max(1.0);
+        let w = (sw / s).floor().max(VW);
+        let h = (sh / s).floor().max(VH);
+        let margin = ((w - VW) / 2.0).floor();
         View {
             s,
-            ox: ((screen_width() - VW * s) / 2.0).floor(),
-            oy: ((screen_height() - VH * s) / 2.0).floor(),
+            ox: ((sw - w * s) / 2.0).floor() + margin * s,
+            oy: ((sh - h * s) / 2.0).floor(),
+            x0: -margin,
+            x1: w - margin,
+            h,
         }
+    }
+
+    /// Width of the window, in virtual pixels.
+    pub fn w(&self) -> f32 {
+        self.x1 - self.x0
     }
 
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) {
@@ -38,7 +64,14 @@ impl View {
     /// A view drawing at virtual (x, y) of this one, `scale` times the size.
     /// Used to draw scenes into the play area and into thumbnails.
     pub fn sub(&self, x: f32, y: f32, scale: f32) -> View {
-        View { s: self.s * scale, ox: self.ox + x * self.s, oy: self.oy + y * self.s }
+        View {
+            s: self.s * scale,
+            ox: self.ox + x * self.s,
+            oy: self.oy + y * self.s,
+            x0: (self.x0 - x) / scale,
+            x1: (self.x1 - x) / scale,
+            h: (self.h - y) / scale,
+        }
     }
 
     /// Window coordinates -> virtual coordinates.
@@ -389,6 +422,27 @@ pub fn text_centered(v: &View, s: &str, cx: f32, y: f32, c: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_fills_the_window() {
+        // The default desktop window: exactly 4x.
+        let v = View::fit_to(640.0, 800.0);
+        assert_eq!((v.s, v.x0, v.x1, v.h), (4.0, 0.0, VW, VH));
+
+        // A tall phone (Pixel 10 Pro XL): 8x, and a taller virtual screen.
+        let v = View::fit_to(1344.0, 2992.0);
+        assert_eq!((v.s, v.x0, v.x1, v.h), (8.0, -4.0, 164.0, 374.0));
+        assert_eq!(v.to_virtual((0.0, 0.0)).0.round(), v.x0);
+
+        // A wide desktop window: 5x, with more room at the sides.
+        let v = View::fit_to(1920.0, 1080.0);
+        assert_eq!((v.s, v.x0, v.x1, v.h), (5.0, -112.0, 272.0, 216.0));
+        assert_eq!(v.to_virtual((1920.0, 1080.0)), (v.x1, v.h));
+
+        // Too small for the layout: it overflows rather than shrinking.
+        let v = View::fit_to(100.0, 100.0);
+        assert_eq!((v.s, v.x0, v.x1, v.h), (1.0, 0.0, VW, VH));
+    }
 
     #[test]
     fn sprite_sheet_is_consistent() {

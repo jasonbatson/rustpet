@@ -58,8 +58,10 @@ pub fn bar_color(v: f32) -> Color {
 pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) {
     let t = get_time() as f32;
     let art = &ui.art;
-    clear_background(hex("0d0d14"));
-    v.rect(0.0, 0.0, VW, art::VH, hex("1d1d2b"));
+    let lay = ui.lay;
+    let ground = lay.ground_y();
+    let area = lay.scene_area();
+    clear_background(hex("1d1d2b"));
 
     // ------------------------------------------------------------ header
     let white = hex("f0f0f0");
@@ -105,27 +107,29 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     }
 
     // ------------------------------------------------------------ play area
-    let play = v.sub(0.0, PLAY_Y, 1.0);
-    scenery::draw(&play, scene, t);
-    weather::draw_back(&play, scene, ui.now, t);
+    // The scene's 160 x 100 design sits at the bottom of the play area, and
+    // its area reaches up to the top and out to the sides of the window.
+    let play = v.sub(0.0, PLAY_Y + lay.extra(), 1.0);
+    scenery::draw(&play, area, scene, t);
+    weather::draw_back(&play, area, scene, ui.now, t);
 
     // Poops, lined up from the right.
     for i in 0..pet.poops {
-        let x = VW - 14.0 - i as f32 * 11.0;
-        art.draw(v, "poop", &["common"], x, GROUND_Y - 6.0, 1.0, DrawOpts::default());
+        let x = lay.x1 - 14.0 - i as f32 * 11.0;
+        art.draw(v, "poop", &["common"], x, ground - 6.0, 1.0, DrawOpts::default());
         if (t * 3.0 + i as f32).sin() > 0.0 {
-            v.rect(x + 2.0 + (t * 4.0 + i as f32).sin().round(), GROUND_Y - 11.0, 1.0, 2.0, hex("8a7a5a"));
+            v.rect(x + 2.0 + (t * 4.0 + i as f32).sin().round(), ground - 11.0, 1.0, 2.0, hex("8a7a5a"));
         }
     }
 
     // Things an imp knocked over, lined up from the left.
     for i in 0..pet.messes {
-        art.draw(v, "shards", &["common"], 6.0 + i as f32 * 12.0, GROUND_Y - 3.0, 1.0, DrawOpts::default());
+        art.draw(v, "shards", &["common"], lay.x0 + 6.0 + i as f32 * 12.0, ground - 3.0, 1.0, DrawOpts::default());
     }
 
     let cx = ui.pet_x.round();
     // Shadow.
-    v.rect(cx - 12.0, GROUND_Y - 1.0, 24.0, 2.0, Color::new(0.0, 0.0, 0.0, 0.2));
+    v.rect(cx - 12.0, ground - 1.0, 24.0, 2.0, Color::new(0.0, 0.0, 0.0, 0.2));
 
     match pet.phase {
         Phase::Egg => {
@@ -136,13 +140,13 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 0.0
             };
             let x = cx - 24.0 + shake;
-            art.draw(v, "egg", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+            art.draw(v, "egg", &["common"], x, ground - 46.0, 3.0, DrawOpts::default());
             if near {
-                art.draw(v, "crack", &["common"], x, GROUND_Y - 46.0, 3.0, DrawOpts::default());
+                art.draw(v, "crack", &["common"], x, ground - 46.0, 3.0, DrawOpts::default());
             }
         }
         Phase::Dead => {
-            art.draw(v, "grave", &["common"], cx - 24.0, GROUND_Y - 44.0, 3.0, DrawOpts::default());
+            art.draw(v, "grave", &["common"], cx - 24.0, ground - 44.0, 3.0, DrawOpts::default());
         }
         Phase::Alive => {
             let info = pet.info();
@@ -191,7 +195,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             } else {
                 0.0
             };
-            let (px, py) = (cx - size / 2.0 + shiver, GROUND_Y - size + dy);
+            let (px, py) = (cx - size / 2.0 + shiver, ground - size + dy);
             art.draw_pet(v, &sprite, px, py, scale, opts);
 
             // Neglected forms attract flies.
@@ -210,7 +214,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 if bites < 4 {
                     let s = if bites < 2 { 2.0 } else { 1.0 };
                     let fx = cx + if ui.face_left { -size / 2.0 - 8.0 * s } else { size / 2.0 };
-                    art.draw(v, "meat", &["common"], fx, GROUND_Y - 8.0 * s - 2.0, s, DrawOpts::default());
+                    art.draw(v, "meat", &["common"], fx, ground - 8.0 * s - 2.0, s, DrawOpts::default());
                 }
             }
 
@@ -220,7 +224,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 if let Some(icon) = need {
                     if (t * 1.5).fract() < 0.7 {
                         let bx = cx + size / 2.0 - 4.0;
-                        let by = GROUND_Y - size - 10.0;
+                        let by = ground - size - 10.0;
                         v.rect(bx - 1.0, by - 1.0, 12.0, 12.0, hex("1b1b24"));
                         v.rect(bx, by, 10.0, 10.0, WHITE);
                         v.rect(bx - 3.0, by + 10.0, 2.0, 2.0, WHITE);
@@ -240,7 +244,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         }
     }
 
-    weather::draw_front(&play, scene, ui.now, t);
+    weather::draw_front(&play, area, scene, ui.now, t);
 
     // Time of day: tint the scene, fading into each new period over a minute.
     // Indoors, with torches and lanterns, it's half as strong.
@@ -257,28 +261,33 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         (a.a + (b.a - a.a) * fade) * if outdoors { 1.0 } else { 0.5 },
     );
     if tint.a > 0.0 {
-        v.rect(0.0, PLAY_Y, VW, PLAY_H, tint);
+        area.fill(&play, tint);
     }
 
-    // Moon and stars on a night out of doors.
+    // Moon and stars on a night out of doors: the moon in the top right
+    // corner, and stars over the top half of the 160 x 100 design and
+    // everything above it.
     if outdoors && tod == TimeOfDay::Night {
-        v.rect(132.0, PLAY_Y + 8.0, 8.0, 8.0, hex("f2eecf"));
-        v.rect(135.0, PLAY_Y + 7.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
-        for i in 0..14 {
-            let x = (i * 53 % 157) as f32;
-            let y = PLAY_Y + 3.0 + (i * 29 % 50) as f32;
-            if ((t * 0.7 + i as f32 * 1.3).sin()) > -0.6 {
-                v.rect(x, y, 1.0, 1.0, hex("fff6c0"));
+        let (mx, my) = (area.x1 - 28.0, area.y0 + 8.0);
+        play.rect(mx, my, 8.0, 8.0, hex("f2eecf"));
+        play.rect(mx + 3.0, my - 1.0, 7.0, 7.0, Color::new(0.07, 0.09, 0.2, 1.0));
+        for (dx, dy) in area.tiles(VW, 50.0) {
+            for i in 0..14 {
+                let x = (i * 53 % 157) as f32 + dx;
+                let y = 3.0 + (i * 29 % 50) as f32 + dy;
+                if ((t * 0.7 + i as f32 * 1.3 + dx + dy).sin()) > -0.6 {
+                    area.clip(&play, x, y, 1.0, 1.0, hex("fff6c0"));
+                }
             }
         }
     }
     if ui.flash > 0.0 {
-        v.rect(0.0, PLAY_Y, VW, PLAY_H, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
+        area.fill(&play, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
     }
 
     // Keyboard cursor on the pet: gold corner brackets.
     if ui.focused(Target::Pet) {
-        let r = pet_rect(ui.pet_x);
+        let r = lay.pet_rect(ui.pet_x);
         let gold = hex("f2c94c");
         for (x, y, sx, sy) in [(r.x, r.y, 1.0, 1.0), (r.right() - 1.0, r.y, -1.0, 1.0), (r.x, r.bottom() - 1.0, 1.0, -1.0), (r.right() - 1.0, r.bottom() - 1.0, -1.0, -1.0)] {
             v.rect(x.min(x + sx * 3.0), y, 4.0, 1.0, gold);
@@ -326,8 +335,8 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     }
 
     // Frame around the play area.
-    v.rect(0.0, PLAY_Y - 1.0, VW, 1.0, hex("0d0d14"));
-    v.rect(0.0, PLAY_Y + PLAY_H, VW, 1.0, hex("0d0d14"));
+    v.rect(lay.x0, PLAY_Y - 1.0, v.w(), 1.0, hex("0d0d14"));
+    v.rect(lay.x0, PLAY_Y + lay.play_h(), v.w(), 1.0, hex("0d0d14"));
 
     // ------------------------------------------------------------ message
     let msg = if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
@@ -349,11 +358,11 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     } else {
         String::new()
     };
-    text_centered(v, &msg, VW / 2.0, MSG_Y, white);
+    text_centered(v, &msg, VW / 2.0, lay.msg_y(), white);
 
     // ------------------------------------------------------------ buttons
     for (i, (label, icon, _, _)) in BUTTONS.iter().enumerate() {
-        let r = button_rect(i);
+        let r = lay.button_rect(i);
         let focused = ui.focused(Target::Care(i));
         let hover = r.contains(mouse.into()) || focused;
         v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });

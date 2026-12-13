@@ -99,6 +99,7 @@ async fn main() {
         disguised: false,
         disguise_t: 5.0,
         screen: Screen::Game,
+        lay: ui::Layout::SMALL,
         scroll: 0,
         cursor: 0,
         page_cursor: 0,
@@ -150,6 +151,7 @@ async fn main() {
     loop {
         let dt = get_frame_time().min(0.25);
         let view = View::fit();
+        ui.lay = ui::Layout::of(&view);
 
         // ------------------------------------------------------------ input
         let mouse = view.to_virtual(mouse_position());

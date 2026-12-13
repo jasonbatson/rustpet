@@ -1,16 +1,20 @@
 //! Visual state and layout shared by input and drawing.
 
-use crate::art::{Art, VW};
+use crate::art::{Art, View, VH, VW};
 use crate::audio::{Audio, Sfx, Tune};
 use crate::journal::Journal;
 use crate::pet::{self, Pet, Phase, Reaction, Stage};
 use crate::scene::need;
+use crate::scenery;
 use crate::weather::{self, Season, Weather};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 use std::f32::consts::PI;
 
-// Layout, in virtual pixels.
+// Layout, in virtual pixels, for the smallest (160x200) screen. A bigger
+// screen keeps the header at the top and the message and buttons at the
+// bottom; the play area grows to fill the space between them and the full
+// width of the window. See `Layout`.
 pub const PLAY_Y: f32 = 50.0;
 pub const PLAY_H: f32 = 100.0;
 pub const GROUND_Y: f32 = 134.0;
@@ -68,9 +72,60 @@ impl Target {
     }
 }
 
-/// Where the pet can be clicked or tapped.
-pub fn pet_rect(pet_x: f32) -> Rect {
-    Rect::new(pet_x - 26.0, GROUND_Y - 50.0, 52.0, 52.0)
+/// Where things are on this frame's screen, which depends on the window's
+/// shape. In virtual pixels, relative to the layout's 160-pixel column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    /// Left and right edges of the window.
+    pub x0: f32,
+    pub x1: f32,
+    /// Bottom edge of the window.
+    pub h: f32,
+}
+
+impl Layout {
+    /// The 160x200 screen everything was designed for.
+    pub const SMALL: Layout = Layout { x0: 0.0, x1: VW, h: VH };
+
+    pub fn of(v: &View) -> Layout {
+        Layout { x0: v.x0, x1: v.x1, h: v.h }
+    }
+
+    /// Extra height beyond 200, all of which goes to the play area.
+    pub fn extra(&self) -> f32 {
+        self.h - VH
+    }
+
+    pub fn play_h(&self) -> f32 {
+        PLAY_H + self.extra()
+    }
+
+    pub fn ground_y(&self) -> f32 {
+        GROUND_Y + self.extra()
+    }
+
+    pub fn msg_y(&self) -> f32 {
+        MSG_Y + self.extra()
+    }
+
+    /// Where the pet can wander: the play area, less room for its size.
+    pub fn roam(&self) -> (f32, f32) {
+        (self.x0 + 36.0, self.x1 - 52.0)
+    }
+
+    pub fn button_rect(&self, i: usize) -> Rect {
+        Rect::new(1.0 + i as f32 * (BTN_W + 1.0), BTN_Y + self.extra(), BTN_W, BTN_H)
+    }
+
+    /// Where the pet can be clicked or tapped.
+    pub fn pet_rect(&self, pet_x: f32) -> Rect {
+        Rect::new(pet_x - 26.0, self.ground_y() - 50.0, 52.0, 52.0)
+    }
+
+    /// The scene's visible area, in scene coordinates.
+    pub fn scene_area(&self) -> scenery::Area {
+        scenery::Area { x0: self.x0, x1: self.x1, y0: -self.extra() }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -82,10 +137,6 @@ pub enum Screen {
     Stats,
     Settings,
     Achievements,
-}
-
-pub fn button_rect(i: usize) -> Rect {
-    Rect::new(1.0 + i as f32 * (BTN_W + 1.0), BTN_Y, BTN_W, BTN_H)
 }
 
 pub struct Particle {
@@ -124,6 +175,8 @@ pub struct Ui {
     pub disguised: bool,
     pub disguise_t: f32,
     pub screen: Screen,
+    /// This frame's layout.
+    pub lay: Layout,
     /// First grave shown on the graveyard screen.
     pub scroll: usize,
     /// Keyboard cursor on the game screen, an index for `Target::at`.
@@ -176,7 +229,7 @@ impl Ui {
         for _ in 0..n {
             let a = gen_range(0.0, PI * 2.0);
             let sp = gen_range(15.0, 35.0);
-            self.spawn(sprite, self.pet_x - 2.0, GROUND_Y - 26.0, a.cos() * sp, a.sin() * sp, gen_range(0.6, 1.2));
+            self.spawn(sprite, self.pet_x - 2.0, self.lay.ground_y() - 26.0, a.cos() * sp, a.sin() * sp, gen_range(0.6, 1.2));
         }
     }
 
@@ -194,7 +247,8 @@ impl Ui {
             Reaction::Refused | Reaction::Nothing => self.audio.play(Sfx::Refuse),
         }
         self.reveal();
-        let (x, y) = (self.pet_x, GROUND_Y - 40.0);
+        let ground = self.lay.ground_y();
+        let (x, y) = (self.pet_x, ground - 40.0);
         match r {
             Reaction::Ate | Reaction::Played | Reaction::Cleaned | Reaction::Cured | Reaction::Refused => {
                 self.anim = Some((r, 0.0));
@@ -211,8 +265,8 @@ impl Ui {
                 for _ in 0..14 {
                     self.spawn(
                         "bubble",
-                        gen_range(4.0, VW - 8.0),
-                        gen_range(GROUND_Y - 10.0, GROUND_Y + 8.0),
+                        gen_range(self.lay.x0 + 4.0, self.lay.x1 - 8.0),
+                        gen_range(ground - 10.0, ground + 8.0),
                         gen_range(-4.0, 4.0),
                         gen_range(-30.0, -12.0),
                         gen_range(1.0, 2.2),
@@ -251,6 +305,7 @@ pub fn change_setting(ui: &mut Ui, journal: &mut Journal) {
 
 pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     let t = get_time() as f32;
+    let ground = ui.lay.ground_y();
 
     // Sound: the alert beep for a new need (after a moment, so it doesn't
     // clash with whatever caused it), thunder, and the music.
@@ -299,7 +354,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         };
         if *r == Reaction::Ate && (*el / 0.5).floor() != ((*el - dt) / 0.5).floor() {
             let x = ui.pet_x + if ui.face_left { -20.0 } else { 20.0 };
-            ui.particles.push(Particle { sprite: "crumb", x, y: GROUND_Y - 14.0, vx: gen_range(-10.0, 10.0), vy: -20.0, life: 0.5 });
+            ui.particles.push(Particle { sprite: "crumb", x, y: ground - 14.0, vx: gen_range(-10.0, 10.0), vy: -20.0, life: 0.5 });
         }
         if *el > len {
             ui.anim = None;
@@ -328,11 +383,14 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     if stationary {
         ui.pet_x = VW / 2.0;
     } else if alive && !pet.asleep && ui.anim.is_none() {
+        // Stay in the play area when the window shrinks.
+        let (lo, hi) = ui.lay.roam();
+        ui.target_x = ui.target_x.clamp(lo, hi);
         if ui.walk_pause > 0.0 {
             ui.walk_pause -= dt;
         } else if (ui.target_x - ui.pet_x).abs() < 1.0 {
             ui.walk_pause = gen_range(1.0, 4.0);
-            ui.target_x = gen_range(36.0, VW - 52.0);
+            ui.target_x = gen_range(lo, hi);
         } else {
             let dir = (ui.target_x - ui.pet_x).signum();
             ui.face_left = dir < 0.0;
@@ -347,21 +405,21 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     // Ambient effects.
     let every = |secs: f32| (t / secs).fract() < dt / secs;
     if alive && pet.asleep && every(0.83) {
-        ui.spawn("zz", ui.pet_x + 10.0, GROUND_Y - 36.0, 6.0, -8.0, 2.5);
+        ui.spawn("zz", ui.pet_x + 10.0, ground - 36.0, 6.0, -8.0, 2.5);
     }
     if alive && pet.shiny && !ui.disguised && every(0.7) {
-        let (x, y) = (ui.pet_x + gen_range(-24.0, 20.0), GROUND_Y - gen_range(8.0, 48.0));
+        let (x, y) = (ui.pet_x + gen_range(-24.0, 20.0), ground - gen_range(8.0, 48.0));
         ui.spawn("sparkle", x, y, 0.0, -4.0, 0.6);
     }
     let spores = pet.look_key().and_then(|k| ui.art.look(&k)).is_some_and(|l| l.spores);
     if alive && (spores || (pet.info().night_growth && pet.night)) && every(0.5) {
         let x = ui.pet_x + gen_range(-18.0, 16.0);
-        ui.spawn("spore", x, GROUND_Y - 44.0, gen_range(-4.0, 4.0), gen_range(-10.0, -4.0), 2.0);
+        ui.spawn("spore", x, ground - 44.0, gen_range(-4.0, 4.0), gen_range(-10.0, -4.0), 2.0);
     }
 
     // Slimes love the rain.
     if alive && !pet.asleep && pet.species == pet::Species::Slime && pet.weather.wet() && every(3.0) {
-        ui.spawn("heart", ui.pet_x, GROUND_Y - 30.0, 0.0, -10.0, 1.2);
+        ui.spawn("heart", ui.pet_x, ground - 30.0, 0.0, -10.0, 1.2);
     }
 
     for p in ui.particles.iter_mut() {
@@ -386,5 +444,25 @@ mod tests {
             assert!(!all[..i].contains(t), "{t:?} appears twice");
         }
         assert_eq!(Target::at(Target::COUNT), Target::Care(0), "wraps around");
+    }
+
+    #[test]
+    fn layout_pins_header_and_buttons() {
+        // The smallest screen is the original layout.
+        let small = Layout::SMALL;
+        assert_eq!(small.ground_y(), GROUND_Y);
+        assert_eq!(small.button_rect(0), Rect::new(1.0, BTN_Y, BTN_W, BTN_H));
+        assert_eq!(small.scene_area(), scenery::Area::DESIGN);
+
+        // A tall phone: the buttons stay at the bottom, and the play area
+        // takes the extra height.
+        let tall = Layout { x0: -4.0, x1: 164.0, h: 374.0 };
+        let last = tall.button_rect(BUTTONS.len() - 1);
+        assert_eq!(tall.h - last.bottom(), VH - (BTN_Y + BTN_H));
+        assert!(last.right() <= VW, "buttons stay in the column");
+        assert_eq!(PLAY_Y + tall.play_h(), MSG_Y + tall.extra() - 3.0);
+        assert_eq!(tall.ground_y() - (PLAY_Y + tall.play_h()), GROUND_Y - (PLAY_Y + PLAY_H));
+        let (lo, hi) = tall.roam();
+        assert!(lo < hi);
     }
 }

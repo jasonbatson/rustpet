@@ -132,8 +132,8 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
         Some(Target::at(ui.cursor))
     } else if clicked {
         let icon = ICONS.iter().position(|(r, _)| r.contains(m)).map(Target::Icon);
-        let care = (0..BUTTONS.len()).find(|i| button_rect(*i).contains(m)).map(Target::Care);
-        let at_pet = pet_rect(ui.pet_x).contains(m).then_some(Target::Pet);
+        let care = (0..BUTTONS.len()).find(|i| ui.lay.button_rect(*i).contains(m)).map(Target::Care);
+        let at_pet = ui.lay.pet_rect(ui.pet_x).contains(m).then_some(Target::Pet);
         icon.or(care).or(at_pet)
     } else {
         BUTTONS
@@ -218,7 +218,7 @@ fn touch_pet(ui: &mut Ui, pet: &mut Pet) {
             pet.happy = (pet.happy + 2.0).min(100.0);
             ui.pat_cooldown = 1.5;
             ui.audio.play(Sfx::Pat);
-            ui.spawn("heart", ui.pet_x, GROUND_Y - 44.0, 0.0, -12.0, 1.2);
+            ui.spawn("heart", ui.pet_x, ui.lay.ground_y() - 44.0, 0.0, -12.0, 1.2);
         }
         _ => {}
     }
@@ -237,11 +237,11 @@ pub fn page_items(screen: Screen) -> usize {
 }
 
 /// How far a scrolling screen can scroll, or None if it doesn't scroll.
-fn max_scroll(screen: Screen, journal: &Journal) -> Option<usize> {
+fn max_scroll(screen: Screen, journal: &Journal, lay: &Layout) -> Option<usize> {
     match screen {
-        Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::GRAVES_PER_PAGE)),
+        Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::graves_per_page(lay.h))),
         Screen::Achievements => {
-            Some(achievements::Achievement::ALL.len().saturating_sub(screens::ACHIEVEMENTS_PER_PAGE))
+            Some(achievements::Achievement::ALL.len().saturating_sub(screens::achievements_per_page(lay.h)))
         }
         _ => None,
     }
@@ -253,17 +253,20 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
     let m: Vec2 = mouse.into();
     let items = page_items(ui.screen);
     let back = items;
+    let (footer, up, down) = (screens::footer_rect(ui.lay.h), screens::scroll_up(ui.lay.h), screens::scroll_down(ui.lay.h));
 
-    if let Some(max) = max_scroll(ui.screen, journal) {
+    if let Some(max) = max_scroll(ui.screen, journal, &ui.lay) {
+        // A bigger window shows more per page.
+        ui.scroll = ui.scroll.min(max);
         let wheel = mouse_wheel().1;
         let arrows = max > 0;
-        if nav.down || wheel < 0.0 || (clicked && arrows && screens::SCROLL_DOWN.contains(m)) {
+        if nav.down || wheel < 0.0 || (clicked && arrows && down.contains(m)) {
             ui.scroll = (ui.scroll + 1).min(max);
         }
-        if nav.up || wheel > 0.0 || (clicked && arrows && screens::SCROLL_UP.contains(m)) {
+        if nav.up || wheel > 0.0 || (clicked && arrows && up.contains(m)) {
             ui.scroll = ui.scroll.saturating_sub(1);
         }
-        if clicked && arrows && (screens::SCROLL_UP.contains(m) || screens::SCROLL_DOWN.contains(m)) {
+        if clicked && arrows && (up.contains(m) || down.contains(m)) {
             return;
         }
     } else {
@@ -275,7 +278,7 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
         }
     }
 
-    if clicked && screens::FOOTER.contains(m) {
+    if clicked && footer.contains(m) {
         ui.screen = Screen::Game;
         return;
     }

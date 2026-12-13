@@ -2,7 +2,10 @@
 //! unlocks a themed scene the first time one hatches.
 //!
 //! Scenes are drawn procedurally in local coordinates: 160 x 100, with the
-//! ground starting at y = 82 (the pet stands at y = 84).
+//! ground starting at y = 82 (the pet stands at y = 84). On a bigger screen
+//! the scene fills an `Area` that reaches further left, right and up: the sky,
+//! walls and ground stretch to fill it, and repeating details (clouds, specks,
+//! fence posts) carry on across it.
 
 use crate::art::{hex, View};
 use crate::pet::Species;
@@ -13,6 +16,51 @@ pub const W: f32 = 160.0;
 pub const H: f32 = 100.0;
 /// Top of the ground.
 const G: f32 = 82.0;
+
+/// The part of a scene to draw, in scene coordinates: from `x0` to `x1`
+/// across, and from `y0` down to the bottom (`H`). It always covers the
+/// 160 x 100 design.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub x0: f32,
+    pub x1: f32,
+    pub y0: f32,
+}
+
+impl Area {
+    /// Just the 160 x 100 design, as in the picker's thumbnails.
+    pub const DESIGN: Area = Area { x0: 0.0, x1: W, y0: 0.0 };
+
+    /// Draw `rect` clipped to the area.
+    pub fn clip(&self, v: &View, x: f32, y: f32, w: f32, h: f32, col: Color) {
+        let (x0, y0) = (x.round().max(self.x0), y.round().max(self.y0));
+        let (x1, y1) = ((x + w).round().min(self.x1), (y + h).round().min(H));
+        if x1 > x0 && y1 > y0 {
+            v.rect(x0, y0, x1 - x0, y1 - y0, col);
+        }
+    }
+
+    /// Fill the whole area.
+    pub fn fill(&self, v: &View, col: Color) {
+        self.clip(v, self.x0, self.y0, self.x1 - self.x0, H - self.y0, col);
+    }
+
+    /// Offsets that repeat a `w` x `h` tile, placed at (0, 0), across the
+    /// area: (0, 0) itself, then copies to the sides and above.
+    pub fn tiles(&self, w: f32, h: f32) -> impl Iterator<Item = (f32, f32)> {
+        let cols = (self.x0 / w).floor() as i32..(self.x1 / w).ceil() as i32;
+        let rows = 0..=(-self.y0 / h).ceil() as i32;
+        rows.flat_map(move |r| cols.clone().map(move |c| (c as f32 * w, -r as f32 * h)))
+    }
+
+    /// Positions `step` apart, lined up with 0, from the left edge to the
+    /// right: the first at or before `x0`, the last at or after `x1`.
+    pub fn across(&self, step: f32) -> impl Iterator<Item = f32> {
+        let first = (self.x0 / step).floor() as i32;
+        let last = (self.x1 / step).ceil() as i32;
+        (first..=last).map(move |i| i as f32 * step)
+    }
+}
 
 /// `None` is the default Meadow.
 pub type Scene = Option<Species>;
@@ -63,9 +111,10 @@ pub fn outdoors(scene: Scene) -> bool {
     )
 }
 
-/// Draw `scene` into `v`, a view whose origin is the play area's top-left.
-pub fn draw(v: &View, scene: Scene, t: f32) {
-    let p = Painter { v };
+/// Draw `scene` into `v`, a view whose origin is the top-left of the 160 x
+/// 100 design, filling `area`.
+pub fn draw(v: &View, area: Area, scene: Scene, t: f32) {
+    let p = Painter { v, a: area };
     match scene {
         None => meadow(&p, t),
         Some(Species::Goblin) => cave(&p, t),
@@ -91,20 +140,31 @@ fn rnd(i: u32) -> f32 {
 
 struct Painter<'a> {
     v: &'a View,
+    a: Area,
 }
 
 impl Painter<'_> {
-    /// Rectangle clipped to the scene.
+    /// Rectangle clipped to the scene. One spanning the design's full width
+    /// stretches across the whole area, and up to its top if it starts at
+    /// the top of the design: sky, walls, ground and water fill any size.
     fn c(&self, x: f32, y: f32, w: f32, h: f32, col: Color) {
-        let (x0, y0) = (x.round().max(0.0), y.round().max(0.0));
-        let (x1, y1) = ((x + w).round().min(W), (y + h).round().min(H));
-        if x1 > x0 && y1 > y0 {
-            self.v.rect(x0, y0, x1 - x0, y1 - y0, col);
+        let (mut x, mut y, mut w, mut h) = (x, y, w, h);
+        if x <= 0.0 && x + w >= W {
+            (x, w) = (self.a.x0, self.a.x1 - self.a.x0);
+            if y <= 0.0 && y + h > 0.0 {
+                (y, h) = (self.a.y0, y + h - self.a.y0);
+            }
         }
+        self.a.clip(self.v, x, y, w, h, col);
     }
 
     fn r(&self, x: f32, y: f32, w: f32, h: f32, col: &str) {
         self.c(x, y, w, h, hex(col));
+    }
+
+    /// A strip across the whole area, which doesn't stretch upward.
+    fn row(&self, y: f32, h: f32, col: &str) {
+        self.a.clip(self.v, self.a.x0, y, self.a.x1 - self.a.x0, h, hex(col));
     }
 
     /// Triangle pointing up, apex at (cx, top), widening by `slope` per row.
@@ -159,12 +219,28 @@ impl Painter<'_> {
         self.r(x, y - if flick { 7.0 } else { 6.0 }, 2.0, 3.0, "ffd040");
     }
 
+    /// Clouds drifting right, three to every 160 x 36 of sky, wrapping
+    /// around the area's sides. Beyond the 160 x 100 design they're
+    /// scattered a little, so they don't line up in a grid.
     fn clouds(&self, t: f32, col: &str) {
-        for (i, cx) in [20.0, 95.0, 150.0].iter().enumerate() {
-            let x = (cx + t * (2.0 + i as f32)) % (W + 40.0) - 20.0;
-            let y = 8.0 + i as f32 * 9.0;
-            self.r(x, y, 18.0, 4.0, col);
-            self.r(x + 4.0, y - 3.0, 9.0, 3.0, col);
+        let span = self.a.x1 - self.a.x0 + 40.0;
+        for (dx, dy) in self.a.tiles(W, 36.0) {
+            let tile = ((dx / W) as i32 as u32).wrapping_mul(7919) ^ ((dy / 36.0) as i32 as u32).wrapping_mul(104_729);
+            for (i, cx) in [20.0, 95.0, 150.0].iter().enumerate() {
+                let (jx, jy) = if (dx, dy) == (0.0, 0.0) {
+                    (0.0, 0.0)
+                } else {
+                    let k = tile.wrapping_add(i as u32 * 101);
+                    if rnd(k + 13) < 0.4 {
+                        continue;
+                    }
+                    (rnd(k) * W, (rnd(k + 7) * 10.0).round() - 5.0)
+                };
+                let x = (cx + jx + dx - self.a.x0 + t * (2.0 + i as f32)).rem_euclid(span) + self.a.x0 - 20.0;
+                let y = 8.0 + i as f32 * 9.0 + dy + jy;
+                self.r(x, y, 18.0, 4.0, col);
+                self.r(x + 4.0, y - 3.0, 9.0, 3.0, col);
+            }
         }
     }
 
@@ -172,25 +248,31 @@ impl Painter<'_> {
     fn ground(&self, col: &str, edge: &str, speck: &str) {
         self.r(0.0, G, W, H - G, col);
         self.r(0.0, G, W, 1.0, edge);
-        for i in 0..20 {
-            let x = (i * 37 % 160) as f32;
-            let y = G + 2.0 + (i * 13 % 14) as f32;
-            self.r(x, y, 2.0, 1.0, speck);
+        for dx in self.sideways() {
+            for i in 0..20 {
+                let x = (i * 37 % 160) as f32;
+                let y = G + 2.0 + (i * 13 % 14) as f32;
+                self.r(x + dx, y, 2.0, 1.0, speck);
+            }
         }
     }
 
     /// Brick wall filling the scene down to the ground.
     fn bricks(&self, base: &str, brick: &str) {
         self.r(0.0, 0.0, W, G, base);
-        for row in 0..11 {
+        let top = (self.a.y0 / 8.0).floor() as i32;
+        for row in top..11 {
             let y = row as f32 * 8.0;
-            let off = if row % 2 == 0 { 0.0 } else { -6.0 };
-            let mut x = off;
-            while x < W {
-                self.r(x, y, 11.0, 7.0, brick);
-                x += 12.0;
+            let off = if row.rem_euclid(2) == 0 { 0.0 } else { -6.0 };
+            for x in self.a.across(12.0) {
+                self.r(x + off, y, 11.0, 7.0, brick);
             }
         }
+    }
+
+    /// Offsets repeating the design across the area, side to side only.
+    fn sideways(&self) -> impl Iterator<Item = f32> {
+        self.a.tiles(W, H).filter(|(_, dy)| *dy == 0.0).map(|(dx, _)| dx)
     }
 }
 
@@ -201,8 +283,7 @@ fn meadow(p: &Painter, t: f32) {
     p.r(0.0, 30.0, W, 20.0, "a6d8f4");
     p.clouds(t, "ffffff");
     // Rolling hills, one pixel column at a time.
-    for x in 0..W as i32 {
-        let xf = x as f32;
+    for xf in p.a.across(1.0) {
         let h = (12.0 + 5.0 * (xf / 14.0).sin() + 3.0 * (xf / 5.3 + 1.0).sin()).round();
         p.r(xf, G + 2.0 - h, 1.0, h, "6fb85a");
     }
@@ -211,15 +292,20 @@ fn meadow(p: &Painter, t: f32) {
 
 fn cave(p: &Painter, t: f32) {
     p.r(0.0, 0.0, W, H, "2e241e");
-    for i in 0..6 {
-        p.r(0.0, i as f32 * 14.0, W, 7.0, "34291f");
+    for i in (p.a.y0 / 14.0).floor() as i32..6 {
+        p.row(i as f32 * 14.0, 7.0, "34291f");
     }
-    for i in 0..40 {
-        p.r(rnd(i) * W, rnd(i + 99) * 78.0, 3.0, 2.0, "241c17");
+    for (dx, dy) in p.a.tiles(W, 78.0) {
+        for i in 0..40 {
+            p.r(rnd(i) * W + dx, rnd(i + 99) * 78.0 + dy, 3.0, 2.0, "241c17");
+        }
     }
-    for i in 0..9 {
-        let x = i as f32 * 18.0 + rnd(i + 7) * 8.0;
-        p.itri(x, 0.0, 8.0 + rnd(i + 3) * 14.0, 0.35, "4a3a2e");
+    // Stalactites hang from the ceiling, at the top however tall the cave.
+    for dx in p.sideways() {
+        for i in 0..9 {
+            let x = i as f32 * 18.0 + rnd(i + 7) * 8.0 + dx;
+            p.itri(x, p.a.y0, 8.0 + rnd(i + 3) * 14.0, 0.35, "4a3a2e");
+        }
     }
     p.torch(24.0, 40.0, t);
     p.torch(134.0, 40.0, t);
@@ -243,15 +329,19 @@ fn swamp(p: &Painter, t: f32) {
         p.r(x - 4.0, top + 6.0, 4.0, 1.0, "34402e");
         p.r(x + 4.0, top + 3.0, 3.0, 1.0, "34402e");
     }
-    for i in 0..32 {
-        let x = i as f32 * 5.0 + rnd(i) * 3.0;
-        let h = 6.0 + rnd(i + 40) * 10.0;
-        p.r(x, 74.0 - h, 1.0, h, "4a6a3a");
+    for dx in p.sideways() {
+        for i in 0..32 {
+            let x = i as f32 * 5.0 + rnd(i) * 3.0 + dx;
+            let h = 6.0 + rnd(i + 40) * 10.0;
+            p.r(x, 74.0 - h, 1.0, h, "4a6a3a");
+        }
     }
     p.r(0.0, 72.0, W, 10.0, "3e6a62");
-    for i in 0..8 {
-        let x = (i as f32 * 23.0 + t * 6.0) % W;
-        p.r(x, 74.0 + (i % 3) as f32 * 2.0, 6.0, 1.0, "5a8a80");
+    for dx in p.sideways() {
+        for i in 0..8 {
+            let x = (i as f32 * 23.0 + t * 6.0) % W + dx;
+            p.r(x, 74.0 + (i % 3) as f32 * 2.0, 6.0, 1.0, "5a8a80");
+        }
     }
     p.r(30.0, 75.0, 8.0, 2.0, "4a9a3a");
     p.r(98.0, 78.0, 7.0, 2.0, "4a9a3a");
@@ -265,15 +355,19 @@ fn swamp(p: &Painter, t: f32) {
 
 fn mine(p: &Painter, t: f32) {
     p.r(0.0, 0.0, W, H, "2a262e");
-    for i in 0..40 {
-        p.r(rnd(i) * W, rnd(i + 50) * 78.0, 4.0, 2.0, "201c24");
+    for (dx, dy) in p.a.tiles(W, 78.0) {
+        for i in 0..40 {
+            p.r(rnd(i) * W + dx, rnd(i + 50) * 78.0 + dy, 4.0, 2.0, "201c24");
+        }
     }
     let gems = ["e04050", "40c0e0", "f0d040", "70e070"];
-    for i in 0..8 {
-        let (x, y) = (rnd(i + 200) * W, 18.0 + rnd(i + 300) * 56.0);
-        p.r(x, y, 2.0, 2.0, gems[i as usize % gems.len()]);
-        if (t * 2.0 + i as f32).sin() > 0.8 {
-            p.r(x, y, 1.0, 1.0, "ffffff");
+    for (dx, dy) in p.a.tiles(W, 64.0) {
+        for i in 0..8 {
+            let (x, y) = (rnd(i + 200) * W + dx, 18.0 + rnd(i + 300) * 56.0 + dy);
+            p.r(x, y, 2.0, 2.0, gems[i as usize % gems.len()]);
+            if (t * 2.0 + i as f32 + dx + dy).sin() > 0.8 {
+                p.r(x, y, 1.0, 1.0, "ffffff");
+            }
         }
     }
     for x in [10.0, 145.0] {
@@ -288,8 +382,8 @@ fn mine(p: &Painter, t: f32) {
     p.r(78.0, 22.0, 5.0, 7.0, "3a3a42");
     p.r(79.0, 23.0, 3.0, 5.0, "ffd060");
     p.ground("3a342e", "4a443c", "2e2a24");
-    for x in (0..W as i32).step_by(8) {
-        p.r(x as f32, 87.0, 3.0, 9.0, "5a4022");
+    for x in p.a.across(8.0) {
+        p.r(x, 87.0, 3.0, 9.0, "5a4022");
     }
     p.r(0.0, 88.0, W, 1.0, "8a8a96");
     p.r(0.0, 94.0, W, 1.0, "8a8a96");
@@ -299,12 +393,13 @@ fn war_camp(p: &Painter, t: f32) {
     p.bands(&["c8603a", "d8703e", "e88a48", "f0a058", "f4b468"], 12.0);
     p.r(0.0, 60.0, W, 40.0, "f4b468");
     p.r(118.0, 26.0, 12.0, 12.0, "ffd890");
-    for (x, h) in [(20.0, 30.0), (60.0, 38.0), (105.0, 28.0), (150.0, 34.0)] {
-        p.tri(x, 62.0 - h, h, 1.1, "7a3a3a");
+    for dx in p.sideways() {
+        for (x, h) in [(20.0, 30.0), (60.0, 38.0), (105.0, 28.0), (150.0, 34.0)] {
+            p.tri(x + dx, 62.0 - h, h, 1.1, "7a3a3a");
+        }
     }
     // Palisade.
-    for x in (0..W as i32).step_by(5) {
-        let x = x as f32;
+    for x in p.a.across(5.0) {
         p.r(x, 60.0, 4.0, G - 60.0, "6a4626");
         p.tri(x + 1.5, 57.0, 3.0, 0.7, "6a4626");
     }
@@ -341,19 +436,20 @@ fn crypt(p: &Painter, t: f32) {
         }
     }
     // Cobwebs in the top corners.
+    let (l, r, top) = (p.a.x0, p.a.x1, p.a.y0);
     for i in 0..12 {
         let i = i as f32;
-        p.r(i, i, 1.0, 1.0, "8a8a98");
-        p.r(W - 1.0 - i, i, 1.0, 1.0, "8a8a98");
+        p.r(l + i, top + i, 1.0, 1.0, "8a8a98");
+        p.r(r - 1.0 - i, top + i, 1.0, 1.0, "8a8a98");
     }
     for i in 0..8 {
         let i = i as f32;
-        p.r(i * 1.5, 8.0 - i, 1.0, 1.0, "8a8a98");
-        p.r(W - 1.0 - i * 1.5, 8.0 - i, 1.0, 1.0, "8a8a98");
+        p.r(l + i * 1.5, top + 8.0 - i, 1.0, 1.0, "8a8a98");
+        p.r(r - 1.0 - i * 1.5, top + 8.0 - i, 1.0, 1.0, "8a8a98");
     }
     p.r(0.0, G, W, H - G, "2a2a36");
-    for x in (0..W as i32).step_by(20) {
-        p.r(x as f32, G, 1.0, H - G, "22222c");
+    for x in p.a.across(20.0) {
+        p.r(x, G, 1.0, H - G, "22222c");
     }
     p.r(0.0, 90.0, W, 1.0, "22222c");
     p.r(0.0, G, W, 1.0, "3a3a48");
@@ -369,18 +465,26 @@ fn inferno(p: &Painter, t: f32) {
         p.glow(cx, top, 10.0, hex("ff6020"));
     }
     p.r(0.0, 72.0, W, 10.0, "ff6a1a");
-    for i in 0..10 {
-        let x = (i as f32 * 17.0 + t * 10.0) % W;
-        p.r(x, 72.0 + (i % 3) as f32 * 3.0, 6.0, 1.0, "ffc040");
+    for dx in p.sideways() {
+        for i in 0..10 {
+            let x = (i as f32 * 17.0 + t * 10.0) % W + dx;
+            p.r(x, 72.0 + (i % 3) as f32 * 3.0, 6.0, 1.0, "ffc040");
+        }
     }
-    for i in 0..14 {
-        let phase = (t * 0.3 + rnd(i)).fract();
-        let x = rnd(i + 5) * W + (t + i as f32).sin() * 3.0;
-        p.r(x, 80.0 - phase * 78.0, 1.0, 1.0, "ffa040");
+    // Embers rising from the lava all the way up.
+    let rise = 78.0 - p.a.y0;
+    for dx in p.sideways() {
+        for i in 0..14 * (rise / 78.0).ceil() as u32 {
+            let phase = (t * 0.3 * 78.0 / rise + rnd(i)).fract();
+            let x = rnd(i + 5) * W + (t + i as f32).sin() * 3.0 + dx;
+            p.r(x, 80.0 - phase * rise, 1.0, 1.0, "ffa040");
+        }
     }
     p.ground("2a1a18", "3a2420", "1e1210");
-    for i in 0..5 {
-        p.r(10.0 + i as f32 * 33.0, 89.0 + (i % 2) as f32 * 4.0, 6.0, 1.0, "c04010");
+    for dx in p.sideways() {
+        for i in 0..5 {
+            p.r(10.0 + i as f32 * 33.0 + dx, 89.0 + (i % 2) as f32 * 4.0, 6.0, 1.0, "c04010");
+        }
     }
 }
 
@@ -401,16 +505,18 @@ fn grove(p: &Painter, t: f32) {
             p.r(x - cap / 4.0 + k as f32 * cap / 4.0, G - stem - 4.0 + (k % 2) as f32 * 2.0, 2.0, 1.0, "f0e8d8");
         }
     }
-    for i in 0..16 {
-        let x = rnd(i) * W + (t * 0.5 + i as f32).sin() * 4.0;
-        let y = 14.0 + rnd(i + 20) * 60.0 + (t * 0.7 + i as f32).cos() * 3.0;
-        if (t * 1.5 + i as f32).sin() > -0.3 {
-            p.r(x, y, 1.0, 1.0, if i % 2 == 0 { "a0ffb0" } else { "ffe080" });
+    for (dx, dy) in p.a.tiles(W, 60.0) {
+        for i in 0..16 {
+            let x = rnd(i) * W + (t * 0.5 + i as f32).sin() * 4.0 + dx;
+            let y = 14.0 + rnd(i + 20) * 60.0 + (t * 0.7 + i as f32).cos() * 3.0 + dy;
+            if (t * 1.5 + i as f32 + dx + dy).sin() > -0.3 {
+                p.r(x, y, 1.0, 1.0, if i % 2 == 0 { "a0ffb0" } else { "ffe080" });
+            }
         }
     }
     p.ground("2a4a2a", "3a6a32", "22401f");
-    for i in 0..6 {
-        let x = 8.0 + i as f32 * 27.0;
+    for x in p.a.across(27.0) {
+        let x = x + 8.0;
         p.r(x, G - 2.0, 1.0, 2.0, "e8dcc0");
         p.r(x - 1.0, G - 3.0, 3.0, 1.0, "d04040");
     }
@@ -420,33 +526,40 @@ fn bridge(p: &Painter, t: f32) {
     p.r(0.0, 0.0, W, H, "9aaabb");
     p.r(0.0, 0.0, W, 15.0, "8a9aac");
     p.clouds(t, "c0c8d0");
-    p.mound(40.0, 66.0, 50.0, 14.0, "6a7a6a");
-    p.mound(130.0, 66.0, 44.0, 10.0, "6a7a6a");
-    p.r(0.0, 64.0, W, G - 64.0, "4a6a8a");
-    for i in 0..8 {
-        let x = (i as f32 * 21.0 - t * 8.0).rem_euclid(W);
-        p.r(x, 67.0 + (i % 4) as f32 * 3.0, 7.0, 1.0, "6a8aaa");
+    for dx in p.sideways() {
+        p.mound(40.0 + dx, 66.0, 50.0, 14.0, "6a7a6a");
+        p.mound(130.0 + dx, 66.0, 44.0, 10.0, "6a7a6a");
     }
-    // Stone bridge: railing, deck, then an arch between two pillars.
+    p.r(0.0, 64.0, W, G - 64.0, "4a6a8a");
+    for dx in p.sideways() {
+        for i in 0..8 {
+            let x = (i as f32 * 21.0 - t * 8.0).rem_euclid(W) + dx;
+            p.r(x, 67.0 + (i % 4) as f32 * 3.0, 7.0, 1.0, "6a8aaa");
+        }
+    }
+    // Stone bridge: railing, deck, then an arch between two pillars, and
+    // more arches to either side.
     p.r(0.0, 10.0, W, 2.0, "5e5e68");
-    for x in (0..W as i32).step_by(12) {
-        p.r(x as f32, 6.0, 2.0, 4.0, "5e5e68");
+    for x in p.a.across(12.0) {
+        p.r(x, 6.0, 2.0, 4.0, "5e5e68");
     }
     p.r(0.0, 12.0, W, 8.0, "7a7a84");
-    for x in 0..W as i32 {
-        let xf = x as f32;
-        let bottom = if xf < 22.0 || xf >= 138.0 {
+    for xf in p.a.across(1.0) {
+        let local = xf.rem_euclid(W);
+        let bottom = if !(22.0..138.0).contains(&local) {
             G
         } else {
-            24.0 + 40.0 * (1.0 - (PI * (xf - 22.0) / 116.0).sin())
+            24.0 + 40.0 * (1.0 - (PI * (local - 22.0) / 116.0).sin())
         };
         p.r(xf, 20.0, 1.0, bottom - 20.0, "6e6e78");
     }
-    for i in 0..30 {
-        p.r(rnd(i) * W, 13.0 + rnd(i + 9) * 6.0, 3.0, 1.0, "5e5e68");
-    }
-    for x in [24.0, 40.0, 120.0, 136.0] {
-        p.r(x, 28.0, 1.0, 6.0, "4a7a3a");
+    for dx in p.sideways() {
+        for i in 0..30 {
+            p.r(rnd(i) * W + dx, 13.0 + rnd(i + 9) * 6.0, 3.0, 1.0, "5e5e68");
+        }
+        for x in [24.0, 40.0, 120.0, 136.0] {
+            p.r(x + dx, 28.0, 1.0, 6.0, "4a7a3a");
+        }
     }
     p.ground("5a6248", "6a7456", "4a5038");
     p.mound(20.0, G + 4.0, 6.0, 4.0, "7a7a84");
@@ -482,8 +595,8 @@ fn vault(p: &Painter, t: f32) {
         }
     }
     p.r(0.0, G, W, H - G, "2e2636");
-    for x in (0..W as i32).step_by(16) {
-        p.r(x as f32, G, 1.0, H - G, "241e2c");
+    for x in p.a.across(16.0) {
+        p.r(x, G, 1.0, H - G, "241e2c");
     }
     p.r(0.0, G, W, 1.0, "3e3448");
 }
@@ -491,21 +604,28 @@ fn vault(p: &Painter, t: f32) {
 fn peak(p: &Painter, t: f32) {
     p.bands(&["3a3a7a", "5a4a8a", "8a5a9a", "c06a8a", "e08a7a", "f0b080"], 10.0);
     p.r(0.0, 60.0, W, 40.0, "f0c890");
-    for (cx, h) in [(20.0, 46.0), (84.0, 58.0), (142.0, 42.0)] {
-        let top = 74.0 - h;
-        p.tri(cx, top, h, 1.0, "4a4a6a");
-        p.tri(cx, top, 7.0, 1.0, "e8e8f8");
+    for dx in p.sideways() {
+        for (cx, h) in [(20.0, 46.0), (84.0, 58.0), (142.0, 42.0)] {
+            let top = 74.0 - h;
+            p.tri(cx + dx, top, h, 1.0, "4a4a6a");
+            p.tri(cx + dx, top, 7.0, 1.0, "e8e8f8");
+        }
     }
     // Sea of clouds below the ledge.
     p.r(0.0, 70.0, W, 12.0, "f0e0e8");
-    for i in 0..8 {
-        let x = (i as f32 * 24.0 + t * 3.0) % (W + 20.0) - 10.0;
-        p.mound(x, 72.0, 10.0, 4.0, "f8eef4");
+    let span = p.a.x1 - p.a.x0 + 20.0;
+    for dx in p.sideways() {
+        for i in 0..8 {
+            let x = (i as f32 * 24.0 + dx - p.a.x0 + t * 3.0).rem_euclid(span) + p.a.x0 - 10.0;
+            p.mound(x, 72.0, 10.0, 4.0, "f8eef4");
+        }
     }
     p.ground("5a5260", "6a6270", "4a4250");
-    for i in 0..6 {
-        if (t * 2.0 + i as f32).sin() > 0.3 {
-            p.r(12.0 + i as f32 * 26.0, 87.0 + (i % 3) as f32 * 3.0, 1.0, 1.0, "f2c94c");
+    for dx in p.sideways() {
+        for i in 0..6 {
+            if (t * 2.0 + i as f32 + dx).sin() > 0.3 {
+                p.r(12.0 + i as f32 * 26.0 + dx, 87.0 + (i % 3) as f32 * 3.0, 1.0, 1.0, "f2c94c");
+            }
         }
     }
 }

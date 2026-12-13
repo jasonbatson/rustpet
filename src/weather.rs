@@ -7,7 +7,7 @@
 
 use crate::art::{hex, View};
 use crate::pet::{Species, TimeOfDay, PERIOD_SECS};
-use crate::scenery::{self, Scene};
+use crate::scenery::{self, Area, Scene};
 use macroquad::prelude::Color;
 
 /// Length of one season, in seconds.
@@ -124,8 +124,8 @@ fn mix(x: u64) -> u64 {
 
 // ------------------------------------------------------------ drawing
 //
-// Everything is drawn in play-area coordinates (scenery::W x scenery::H).
-// Outdoors, the weather fills the whole scene. Indoors, the sky shows through
+// Everything is drawn in play-area coordinates (scenery::W x scenery::H),
+// filling the scene's `Area`. Outdoors, the weather fills the whole scene. Indoors, the sky shows through
 // an opening (a hole in the roof or a barred window): rain and snow fall
 // through holes, daylight streams in, and lightning flashes through.
 
@@ -161,6 +161,7 @@ enum Kind {
 }
 
 /// Where an indoor scene opens onto the sky.
+#[derive(Clone, Copy)]
 struct Opening {
     kind: Kind,
     x: f32,
@@ -201,6 +202,15 @@ fn openings(scene: Scene) -> &'static [Opening] {
     }
 }
 
+/// The openings of `scene` drawn in `a`: holes in the roof move up to the
+/// top, however tall the area.
+fn placed(scene: Scene, a: Area) -> impl Iterator<Item = Opening> {
+    openings(scene).iter().map(move |o| match o.kind {
+        Kind::Hole => Opening { y: o.y + a.y0, ..*o },
+        Kind::Window => *o,
+    })
+}
+
 /// The colour of the sky seen through an opening.
 fn sky_colour(tod: TimeOfDay, weather: Weather) -> Color {
     let (r, g, b) = match tod {
@@ -223,30 +233,35 @@ fn sky_colour(tod: TimeOfDay, weather: Weather) -> Color {
 
 /// Seasonal ground cover outdoors, or the openings onto the sky indoors.
 /// Drawn behind the pet.
-pub fn draw_back(v: &View, scene: Scene, secs: u64, t: f32) {
+pub fn draw_back(v: &View, a: Area, scene: Scene, secs: u64, t: f32) {
     let season = Season::at(secs);
     if !scenery::outdoors(scene) {
-        for o in openings(scene) {
-            draw_opening(v, o, TimeOfDay::at(secs), season, Weather::at(secs), t);
+        for o in placed(scene, a) {
+            draw_opening(v, &o, TimeOfDay::at(secs), season, Weather::at(secs), t);
         }
         return;
     }
+    let sideways = || a.tiles(W, H).filter(|(_, dy)| *dy == 0.0).map(|(dx, _)| dx);
     match season {
         Season::Winter => {
-            v.rect(0.0, G, W, 2.0, rgba(0.94, 0.96, 1.0, 1.0));
-            for i in 0..40 {
-                let x = (rnd(i) * W).floor();
-                let y = G + 2.0 + (rnd(i + 500) * (H - G - 2.0)).floor();
-                v.rect(x, y, 2.0, 1.0, rgba(0.94, 0.96, 1.0, 0.85));
+            a.clip(v, a.x0, G, a.x1 - a.x0, 2.0, rgba(0.94, 0.96, 1.0, 1.0));
+            for dx in sideways() {
+                for i in 0..40 {
+                    let x = (rnd(i) * W).floor() + dx;
+                    let y = G + 2.0 + (rnd(i + 500) * (H - G - 2.0)).floor();
+                    a.clip(v, x, y, 2.0, 1.0, rgba(0.94, 0.96, 1.0, 0.85));
+                }
             }
         }
         Season::Autumn => {
             let cols = [(0.85, 0.51, 0.17), (0.71, 0.33, 0.16), (0.88, 0.69, 0.25)];
-            for i in 0..18 {
-                let (r, g, b) = cols[i as usize % 3];
-                let x = (rnd(i + 900) * (W - 2.0)).floor();
-                let y = G + (rnd(i + 950) * (H - G - 1.0)).floor();
-                v.rect(x, y, 2.0, 1.0, rgba(r, g, b, 1.0));
+            for dx in sideways() {
+                for i in 0..18 {
+                    let (r, g, b) = cols[i as usize % 3];
+                    let x = (rnd(i + 900) * (W - 2.0)).floor() + dx;
+                    let y = G + (rnd(i + 950) * (H - G - 1.0)).floor();
+                    a.clip(v, x, y, 2.0, 1.0, rgba(r, g, b, 1.0));
+                }
             }
         }
         _ => {}
@@ -382,13 +397,13 @@ fn draw_fall(v: &View, o: &Opening, season: Season, weather: Weather, t: f32) {
 /// Outdoors: tints, falling rain, snow, leaves or petals, and lightning.
 /// Indoors: daylight or moonlight streaming through the openings, and
 /// lightning flickering through. Drawn in front of the pet.
-pub fn draw_front(v: &View, scene: Scene, secs: u64, t: f32) {
+pub fn draw_front(v: &View, a: Area, scene: Scene, secs: u64, t: f32) {
     let season = Season::at(secs);
     let weather = Weather::at(secs);
     if !scenery::outdoors(scene) {
-        draw_beams(v, scene, TimeOfDay::at(secs), weather);
+        draw_beams(v, a, scene, TimeOfDay::at(secs), weather);
         if weather == Weather::Storm && lightning(t) {
-            v.rect(0.0, 0.0, W, H, rgba(0.85, 0.9, 1.0, 0.18));
+            a.fill(v, rgba(0.85, 0.9, 1.0, 0.18));
         }
         return;
     }
@@ -407,26 +422,31 @@ pub fn draw_front(v: &View, scene: Scene, secs: u64, t: f32) {
         Weather::Snow => Some(rgba(0.85, 0.9, 1.0, 0.14)),
     };
     for c in [season_tint, weather_tint].into_iter().flatten() {
-        v.rect(0.0, 0.0, W, H, c);
+        a.fill(v, c);
     }
 
+    // Rain and snow repeat the same 160 x 100 pattern across a bigger area.
     match weather {
         Weather::Rain | Weather::Storm => {
             let (n, speed) = if weather == Weather::Storm { (110, 150.0) } else { (60, 110.0) };
             let drop = rgba(0.7, 0.8, 1.0, 0.6);
-            for i in 0..n {
-                let s = speed * (0.85 + rnd(i + 200) * 0.3);
-                let y = (rnd(i + 100) + t * s / H).fract() * (H - 3.0);
-                let x = (rnd(i) * W - y * 0.25).rem_euclid(W);
-                v.rect(x, y, 1.0, 3.0, drop);
+            for (dx, dy) in a.tiles(W, H) {
+                for i in 0..n {
+                    let s = speed * (0.85 + rnd(i + 200) * 0.3);
+                    let y = (rnd(i + 100) + t * s / H).fract() * (H - 3.0);
+                    let x = (rnd(i) * W - y * 0.25).rem_euclid(W);
+                    a.clip(v, x + dx, y + dy, 1.0, 3.0, drop);
+                }
             }
         }
         Weather::Snow => {
-            for i in 0..55 {
-                let s = 8.0 + rnd(i + 200) * 8.0;
-                let y = (rnd(i + 100) + t * s / H).fract() * (H - 1.0);
-                let x = (rnd(i) * W + (t * 0.9 + i as f32).sin() * 3.0).rem_euclid(W - 1.0);
-                v.rect(x, y, 1.0, 1.0, rgba(1.0, 1.0, 1.0, 0.9));
+            for (dx, dy) in a.tiles(W, H) {
+                for i in 0..55 {
+                    let s = 8.0 + rnd(i + 200) * 8.0;
+                    let y = (rnd(i + 100) + t * s / H).fract() * (H - 1.0);
+                    let x = (rnd(i) * W + (t * 0.9 + i as f32).sin() * 3.0).rem_euclid(W - 1.0);
+                    a.clip(v, x + dx, y + dy, 1.0, 1.0, rgba(1.0, 1.0, 1.0, 0.9));
+                }
             }
         }
         _ => {}
@@ -438,22 +458,24 @@ pub fn draw_front(v: &View, scene: Scene, secs: u64, t: f32) {
         Season::Spring if !weather.wet() => &[(0.97, 0.72, 0.82), (1.0, 0.86, 0.9)],
         _ => &[],
     };
-    for i in 0..drifting.len() as u32 * 4 {
-        let (r, g, b) = drifting[i as usize % drifting.len()];
-        let s = 6.0 + rnd(i + 700) * 6.0;
-        let y = (rnd(i + 600) + t * s / H).fract() * (G - 1.0);
-        let x = (rnd(i + 650) * W + t * 4.0 + (t * 1.3 + i as f32).sin() * 6.0).rem_euclid(W - 2.0);
-        let w = if (t * 2.0 + i as f32).sin() > 0.0 { 2.0 } else { 1.0 };
-        v.rect(x, y, w, 1.0, rgba(r, g, b, 1.0));
+    for (dx, dy) in a.tiles(W, G - 1.0) {
+        for i in 0..drifting.len() as u32 * 4 {
+            let (r, g, b) = drifting[i as usize % drifting.len()];
+            let s = 6.0 + rnd(i + 700) * 6.0;
+            let y = (rnd(i + 600) + t * s / H).fract() * (G - 1.0);
+            let x = (rnd(i + 650) * W + t * 4.0 + (t * 1.3 + i as f32).sin() * 6.0).rem_euclid(W - 2.0);
+            let w = if (t * 2.0 + i as f32).sin() > 0.0 { 2.0 } else { 1.0 };
+            a.clip(v, x + dx, y + dy, w, 1.0, rgba(r, g, b, 1.0));
+        }
     }
 
     if weather == Weather::Storm && lightning(t) {
-        v.rect(0.0, 0.0, W, H, rgba(1.0, 1.0, 0.95, 0.55));
+        a.fill(v, rgba(1.0, 1.0, 0.95, 0.55));
     }
 }
 
 /// Shafts of light falling from each opening to the floor.
-fn draw_beams(v: &View, scene: Scene, tod: TimeOfDay, weather: Weather) {
+fn draw_beams(v: &View, a: Area, scene: Scene, tod: TimeOfDay, weather: Weather) {
     let (r, g, b, strength) = match tod {
         TimeOfDay::Morning => (1.0, 0.85, 0.6, 0.08),
         TimeOfDay::Midday => (1.0, 1.0, 0.85, 0.1),
@@ -468,13 +490,13 @@ fn draw_beams(v: &View, scene: Scene, tod: TimeOfDay, weather: Weather) {
             Weather::Storm => 0.2,
         };
     let col = rgba(r, g, b, alpha);
-    for o in openings(scene) {
+    for o in placed(scene, a) {
         let top = o.y + o.h + if o.kind == Kind::Window { 2.0 } else { 0.0 };
         let (slant, widen) = if o.kind == Kind::Window { (0.35, 0.06) } else { (0.0, 0.12) };
         for row in 0..(G - top) as i32 {
             let row = row as f32;
-            let x0 = (o.x - row * widen + row * slant).max(0.0);
-            let x1 = (o.x + o.w + row * widen + row * slant).min(W);
+            let x0 = (o.x - row * widen + row * slant).max(a.x0);
+            let x1 = (o.x + o.w + row * widen + row * slant).min(a.x1);
             if x1 > x0 {
                 v.rect(x0.round(), top + row, (x1 - x0).round(), 1.0, col);
             }
