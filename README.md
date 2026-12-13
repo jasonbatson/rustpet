@@ -6,6 +6,10 @@ monster hatches, and keep it fed, happy, clean and healthy.
 
 ## Running
 
+The source is on GitHub at <https://github.com/jasonbatson/rustpet>.
+
+    git clone https://github.com/jasonbatson/rustpet.git
+    cd rustpet
     make run        # or: cargo run --release
 
 On Linux, sound needs ALSA (`alsa-lib` on Arch, `libasound2-dev` on Debian and
