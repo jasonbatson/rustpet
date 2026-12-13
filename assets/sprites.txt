@@ -698,6 +698,7 @@ FfF
 !acc tophat head 4 5
 !acc jester head 5 4
 !acc knight_helm head 4 3
+!acc crested_helm head 6 6
 !acc horned_helm head 5 3
 !acc bow head 3 3
 !acc flowers head 4 2
@@ -742,6 +743,22 @@ vv.......qq.
 ..oRro..
 .oiIiio.
 oiIiiiio
+
+@crested_helm
+...ooooooo...
+..oRRRRRRRo..
+..orRrRrRro..
+...orrrrro...
+....oiiio....
+..ooiIIIioo..
+.oiIIIIIiiio.
+.oiIiiiiiiio.
+.oiiiiiiiiio.
+.oii..i..iio.
+.oii..i..iio.
+.oiiio.oiiio.
+.oiiio.oiiio.
+..oiio.oiio..
 
 @horned_helm
 y.........y
@@ -938,8 +955,8 @@ rRRRRo........oRRRRr
 !look kobold_playful pal kobold_playful acc jester
 
 !pal skeleton_neglected s a8b890 d 788866 l c8d8b0 e 60ff60
-!pal skeleton_good i 3a3a46 I 5e5e70 b 0e0e12 B 26262e
-!look skeleton_good pal skeleton_good acc knight_helm,shield
+!pal skeleton_good i 3a3a46 I 5e5e70 b 0e0e12 B 26262e r a01c1c R d83a3a
+!look skeleton_good pal skeleton_good acc crested_helm,shield
 !look skeleton_neglected pal skeleton_neglected flies
 !look skeleton_playful acc tophat,bowtie
 
