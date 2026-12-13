@@ -426,10 +426,20 @@ ones. If a save is damaged, or was written by a newer release, the game
 renames it to `save.json.bak-<time>` and starts a fresh egg instead of
 overwriting it. See `src/save.rs` for how to change the save format safely.
 
-## Modding the art
+## Modding
 
-All art lives in `assets/sprites.txt` as plain text and is compiled into the
-binary:
+The monsters are plain text, in two files compiled into the binary:
+`assets/species.txt` for their stats and `assets/sprites.txt` for their art.
+
+### Species
+
+`assets/species.txt` gives every species its name, hatch chance, bestiary
+blurb, pet names, adult form names, favourite food, background, and how fast
+each need drains. It also sets flags for the special rules, such as `never_eats`
+for the Skeleton or `loves_rain` for the Slime. The top of the file lists every
+key.
+
+### Art
 
 - **Sprites** (`@name` followed by rows) are pixel grids. Each letter is a
   colour, and `.` is transparent.
@@ -443,10 +453,30 @@ binary:
 - **Looks** (`!look`) define each adult form: a palette, a list of
   accessories, and optional `flies` or `spores`.
 
-To add a new monster: draw a 16×16 sprite, give it a palette and anchors, add
-three `!look` lines and a shiny palette, and add an entry to `Species` in
-`src/pet.rs`. A test checks that every look refers to sprites, palettes and
-anchors that exist.
+### Adding a monster without recompiling
+
+Put a `species.txt` and a `sprites.txt` in a `mods` folder next to the save
+(`~/.local/share/rustpet/mods/` on Linux). They use the same formats as the
+built-in files:
+
+- `mods/sprites.txt` is read after the built-in sheet. It can add sprites,
+  palettes, anchors and looks, or replace built-in ones by reusing their names.
+- `mods/species.txt` adds species to the end of the bestiary. A species with
+  the same id as a built-in one (such as `@Goblin`) replaces it.
+
+For a new monster, draw a 16×16 sprite with a palette and anchors, add three
+`!look` lines (`<sprite>_good`, `_neglected`, `_playful`) and a
+`<sprite>_shiny` palette. Then give it an entry in `mods/species.txt`. Its
+`scene` can reuse any built-in background.
+
+Mistakes don't stop the game. It prints a message to the terminal and skips
+the faulty file, or any species whose sprites are missing. If you remove a mod,
+a pet of one of its species can't load. The save is backed up and you get a new
+egg. The journal keeps everything else and drops only that species' entries.
+
+To build a monster into the game instead, add it to the files in `assets/`.
+Tests check that every built-in species and look refers to sprites, palettes
+and anchors that exist.
 
 ## License
 

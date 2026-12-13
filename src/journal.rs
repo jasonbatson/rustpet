@@ -11,7 +11,10 @@ use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
 use std::collections::BTreeMap;
 use crate::scenery::Scene;
-use serde::{Deserialize, Serialize};
+use crate::species;
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// The journal format version this build writes.
@@ -61,23 +64,61 @@ impl Stats {
 pub struct Journal {
     pub version: u32,
     /// Species that have hatched.
+    #[serde(deserialize_with = "known")]
     pub species: BTreeSet<Species>,
     /// Adult forms reached.
+    #[serde(deserialize_with = "known")]
     pub forms: BTreeSet<(Species, Form)>,
     /// Species seen as shinies.
+    #[serde(deserialize_with = "known")]
     pub shinies: BTreeSet<Species>,
     /// Every pet that has died, oldest first.
+    #[serde(deserialize_with = "known")]
     pub graves: Vec<Grave>,
     /// Unlocked achievements, with the Unix time each was earned.
     pub achievements: BTreeMap<Achievement, u64>,
     /// Lifetime care counters.
     pub counts: Counts,
     /// Chosen play-area background (`None` is the Meadow).
+    #[serde(deserialize_with = "known_or_meadow")]
     pub background: Scene,
     /// Game speed setting.
     pub speed: Speed,
     /// Sound setting.
     pub volume: Volume,
+}
+
+/// Whether a deserialization error is only about a species that isn't loaded.
+fn unknown_species(e: &serde_json::Error) -> bool {
+    e.to_string().starts_with(species::UNKNOWN)
+}
+
+/// A list of entries, leaving out those for species that aren't loaded (from
+/// a mod that has since been removed). Any other problem is still an error.
+fn known<'de, D, C, T>(d: D) -> Result<C, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+    C: FromIterator<T>,
+{
+    let mut out = Vec::new();
+    for v in Vec::<Value>::deserialize(d)? {
+        match serde_json::from_value(v) {
+            Ok(t) => out.push(t),
+            Err(e) if unknown_species(&e) => eprintln!("rustpet: journal: {e}; left out"),
+            Err(e) => return Err(D::Error::custom(e)),
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
+/// The chosen background, or the Meadow if its species isn't loaded.
+fn known_or_meadow<'de, D: Deserializer<'de>>(d: D) -> Result<Scene, D::Error> {
+    match serde_json::from_value(Value::deserialize(d)?) {
+        Ok(s) => Ok(s),
+        Err(e) if unknown_species(&e) => Ok(None),
+        Err(e) => Err(D::Error::custom(e)),
+    }
 }
 
 impl Journal {
@@ -112,7 +153,7 @@ impl Journal {
 
     /// The Meadow is always unlocked; other scenes unlock when their species hatches.
     pub fn has_scene(&self, scene: Scene) -> bool {
-        scene.is_none_or(|s| self.species.contains(&s))
+        scene.is_none_or(|s| s.info().scene.is_some() && self.species.contains(&s))
     }
 
     /// The background to draw: the chosen one, if it's (still) unlocked.
@@ -192,23 +233,23 @@ mod tests {
     #[test]
     fn records_species_forms_and_shinies_once() {
         let mut j = Journal::default();
-        let mut p = pet(Species::Imp);
+        let mut p = pet(Species::named("Imp"));
         assert!(j.observe(&p));
         assert!(!j.observe(&p));
         p.form = Some(Form::Playful);
         p.shiny = true;
         assert!(j.observe(&p));
         assert!(!j.observe(&p));
-        assert!(j.species.contains(&Species::Imp));
-        assert!(j.has_form(Species::Imp, Form::Playful));
-        assert!(!j.has_form(Species::Imp, Form::Good));
-        assert!(j.shinies.contains(&Species::Imp));
+        assert!(j.species.contains(&Species::named("Imp")));
+        assert!(j.has_form(Species::named("Imp"), Form::Playful));
+        assert!(!j.has_form(Species::named("Imp"), Form::Good));
+        assert!(j.shinies.contains(&Species::named("Imp")));
     }
 
     #[test]
     fn each_death_gets_one_grave() {
         let mut j = Journal::default();
-        let mut p = pet(Species::Troll);
+        let mut p = pet(Species::named("Troll"));
         p.age = 5000.0;
         p.phase = Phase::Dead;
         p.death = Some(DeathCause::Sickness);
@@ -217,12 +258,12 @@ mod tests {
         assert_eq!(j.graves.len(), 1);
         assert_eq!(j.graves[0].cause, Some(DeathCause::Sickness));
 
-        let mut q = pet(Species::Slime);
+        let mut q = pet(Species::named("Slime"));
         q.age = 9000.0;
         q.phase = Phase::Dead;
         j.observe(&q);
         assert_eq!(j.graves.len(), 2);
-        assert_eq!(j.oldest().unwrap().species, Species::Slime);
+        assert_eq!(j.oldest().unwrap().species, Species::named("Slime"));
     }
 
     #[test]
@@ -230,7 +271,7 @@ mod tests {
         let mut j = Journal::default();
         assert_eq!(j.stats().average_age(), 0.0);
         for (age, cause, shiny) in [(100.0, DeathCause::Filth, false), (300.0, DeathCause::OldAge, true)] {
-            let mut p = pet(Species::Imp);
+            let mut p = pet(Species::named("Imp"));
             p.id = age as u64;
             p.age = age;
             p.shiny = shiny;
@@ -249,24 +290,52 @@ mod tests {
     fn scenes_unlock_with_species() {
         let mut j = Journal::default();
         assert!(j.has_scene(None));
-        assert!(!j.has_scene(Some(Species::Troll)));
-        j.background = Some(Species::Troll);
+        assert!(!j.has_scene(Some(Species::named("Troll"))));
+        j.background = Some(Species::named("Troll"));
         assert_eq!(j.scene(), None, "locked scene falls back to the Meadow");
-        j.observe(&pet(Species::Troll));
-        assert!(j.has_scene(Some(Species::Troll)));
-        assert_eq!(j.scene(), Some(Species::Troll));
+        j.observe(&pet(Species::named("Troll")));
+        assert!(j.has_scene(Some(Species::named("Troll"))));
+        assert_eq!(j.scene(), Some(Species::named("Troll")));
     }
 
     #[test]
     fn journal_round_trips() {
         let mut j = Journal::default();
-        let mut p = pet(Species::Dragon);
+        let mut p = pet(Species::named("Dragon"));
         p.form = Some(Form::Good);
         p.phase = Phase::Dead;
         j.observe(&p);
         let json = serde_json::to_string(&j).unwrap();
         let back: Journal = serde_json::from_str(&json).unwrap();
-        assert!(back.has_form(Species::Dragon, Form::Good));
+        assert!(back.has_form(Species::named("Dragon"), Form::Good));
         assert_eq!(back.graves.len(), 1);
+    }
+
+    #[test]
+    fn species_from_a_removed_mod_are_left_out() {
+        let json = r#"{
+            "version": 1,
+            "species": ["Wyvern", "Imp"],
+            "forms": [["Wyvern", "Good"], ["Imp", "Playful"]],
+            "shinies": ["Wyvern"],
+            "graves": [
+                {"id": 1, "name": "Wing", "species": "Wyvern", "form": null, "shiny": false,
+                 "personality": null, "age": 5.0, "cause": null, "died_at": 0},
+                {"id": 2, "name": "Pyx", "species": "Imp", "form": null, "shiny": false,
+                 "personality": null, "age": 5.0, "cause": null, "died_at": 0}
+            ],
+            "background": "Wyvern"
+        }"#;
+        let j: Journal = serde_json::from_str(json).unwrap();
+        assert_eq!(j.species.iter().collect::<Vec<_>>(), [&Species::named("Imp")]);
+        assert!(j.has_form(Species::named("Imp"), Form::Playful));
+        assert_eq!(j.forms.len(), 1);
+        assert!(j.shinies.is_empty());
+        assert_eq!(j.graves.len(), 1);
+        assert_eq!(j.graves[0].name, "Pyx");
+        assert_eq!(j.background, None);
+
+        // Other damage still counts as damage.
+        assert!(serde_json::from_str::<Journal>(r#"{"species": [3]}"#).is_err());
     }
 }

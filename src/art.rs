@@ -133,6 +133,8 @@ pub struct PetSprite<'a> {
     pub cane: bool,
 }
 
+const BUILTIN_SPRITES: &str = include_str!("../assets/sprites.txt");
+
 pub struct Art {
     sprites: HashMap<String, Sprite>,
     pals: HashMap<String, HashMap<u8, Color>>,
@@ -142,8 +144,28 @@ pub struct Art {
 }
 
 impl Art {
+    /// The built-in sprite sheet only.
+    pub fn builtin() -> Art {
+        Art::parse(BUILTIN_SPRITES)
+    }
+
+    /// The built-in sprite sheet followed by `mods/sprites.txt` in the data
+    /// folder, if there is one, so a mod can add sprites or replace them. A
+    /// mod file that doesn't parse is ignored, with a message.
     pub fn load() -> Art {
-        Art::parse(include_str!("../assets/sprites.txt"))
+        let path = crate::platform::data_dir().join("mods/sprites.txt");
+        let Ok(extra) = std::fs::read_to_string(&path) else {
+            return Art::builtin();
+        };
+        let src = format!("{BUILTIN_SPRITES}\n{extra}");
+        std::panic::catch_unwind(|| Art::parse(&src)).unwrap_or_else(|_| {
+            eprintln!("rustpet: {} is damaged; ignored", path.display());
+            Art::builtin()
+        })
+    }
+
+    pub fn has_sprite(&self, name: &str) -> bool {
+        self.sprites.contains_key(name)
     }
 
     fn parse(src: &str) -> Art {
@@ -463,7 +485,7 @@ mod tests {
 
     #[test]
     fn sprite_sheet_is_consistent() {
-        let art = Art::load();
+        let art = Art::builtin();
         for (key, look) in &art.looks {
             let species = key.split('_').next().unwrap();
             assert!(art.sprites.contains_key(species), "look {key}: no sprite {species}");

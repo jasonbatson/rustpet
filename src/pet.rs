@@ -3,6 +3,7 @@
 
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
+pub use crate::species::{Species, SpeciesInfo};
 use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -43,244 +44,6 @@ const SUGAR_WEAR_OFF: f32 = 600.0;
 /// ...and eating a sweet with this much sugar still in the pet gives it a
 /// tummy ache (a third sweet in quick succession).
 const SUGAR_LIMIT: f32 = 2.0;
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Species {
-    Goblin,
-    Orc,
-    Troll,
-    Slime,
-    Kobold,
-    Skeleton,
-    Imp,
-    Myconid,
-    Mimic,
-    Dragon,
-}
-
-pub struct SpeciesInfo {
-    pub name: &'static str,
-    /// Sprite, palette and anchor name in `assets/sprites.txt`.
-    pub sprite: &'static str,
-    /// Relative chance of hatching (all weights add up to 100).
-    pub weight: u32,
-    pub blurb: &'static str,
-    pub names: &'static [&'static str],
-    /// Adult form names, indexed by `Form`.
-    pub forms: [&'static str; 3],
-    // Stat decay multipliers (1.0 = normal).
-    pub hunger: f32,
-    pub boredom: f32,
-    pub dirt: f32,
-    pub tire: f32,
-    /// Health regeneration multiplier.
-    pub regen: f32,
-    /// False for monsters that never need food.
-    pub eats: bool,
-    /// Sometimes knocks things over, making a mess.
-    pub pranks: bool,
-    /// Grows twice as fast at night.
-    pub night_growth: bool,
-    pub never_sick: bool,
-    /// Stays in one spot instead of wandering.
-    pub stationary: bool,
-    /// Favourite food: the button label and its sprite in `sprites.txt`.
-    pub treat: (&'static str, &'static str),
-}
-
-const BASE: SpeciesInfo = SpeciesInfo {
-    name: "",
-    sprite: "",
-    weight: 0,
-    blurb: "",
-    names: &[],
-    forms: ["", "", ""],
-    hunger: 1.0,
-    boredom: 1.0,
-    dirt: 1.0,
-    tire: 1.0,
-    regen: 1.0,
-    eats: true,
-    pranks: false,
-    night_growth: false,
-    never_sick: false,
-    stationary: false,
-    treat: ("TREAT", "meat"),
-};
-
-impl Species {
-    pub const ALL: [Species; 10] = [
-        Species::Goblin,
-        Species::Slime,
-        Species::Kobold,
-        Species::Orc,
-        Species::Skeleton,
-        Species::Imp,
-        Species::Myconid,
-        Species::Troll,
-        Species::Mimic,
-        Species::Dragon,
-    ];
-
-    pub fn info(self) -> &'static SpeciesInfo {
-        match self {
-            Species::Goblin => &SpeciesInfo {
-                name: "Goblin",
-                sprite: "goblin",
-                weight: 21,
-                blurb: "Gets bored fast",
-                names: &["Snik", "Grib", "Nogg", "Zit", "Skabb", "Wort"],
-                forms: ["Goblin Chieftain", "Gremlin", "Goblin Shaman"],
-                boredom: 1.4,
-                treat: ("BUGS", "food_bugs"),
-                ..BASE
-            },
-            Species::Slime => &SpeciesInfo {
-                name: "Slime",
-                sprite: "slime",
-                weight: 21,
-                blurb: "Stays squeaky clean",
-                names: &["Gloop", "Blorb", "Jiggle", "Oozy", "Squish", "Plip"],
-                forms: ["Royal Slime", "Sludge", "Bouncy Slime"],
-                hunger: 0.9,
-                dirt: 0.5,
-                tire: 0.9,
-                treat: ("JELLY", "food_jelly"),
-                ..BASE
-            },
-            Species::Kobold => &SpeciesInfo {
-                name: "Kobold",
-                sprite: "kobold",
-                weight: 14,
-                blurb: "Hyper but tires out",
-                names: &["Yip", "Skree", "Kip", "Tazzle", "Rikket", "Mik"],
-                forms: ["Dragonkin", "Tunnel Rat", "Kobold Trickster"],
-                hunger: 1.1,
-                boredom: 0.8,
-                dirt: 1.1,
-                tire: 1.4,
-                treat: ("EGG", "food_egg"),
-                ..BASE
-            },
-            Species::Orc => &SpeciesInfo {
-                name: "Orc",
-                sprite: "orc",
-                weight: 9,
-                blurb: "Tough but always hungry",
-                names: &["Grukk", "Mog", "Thrak", "Uzga", "Borg", "Durz"],
-                forms: ["Orc Warlord", "Orc Brute", "Orc Berserker"],
-                hunger: 1.4,
-                boredom: 0.9,
-                dirt: 1.2,
-                tire: 0.8,
-                regen: 1.3,
-                treat: ("ROAST", "food_roast"),
-                ..BASE
-            },
-            Species::Skeleton => &SpeciesInfo {
-                name: "Skeleton",
-                sprite: "skeleton",
-                weight: 9,
-                blurb: "Never eats, gets dusty",
-                names: &["Rattle", "Bonz", "Clack", "Femur", "Skully", "Tibby"],
-                forms: ["Skeleton Knight", "Ghoul", "Dancing Bones"],
-                dirt: 2.0,
-                eats: false,
-                treat: ("MILK", "food_milk"),
-                ..BASE
-            },
-            Species::Imp => &SpeciesInfo {
-                name: "Imp",
-                sprite: "imp",
-                weight: 9,
-                blurb: "Knocks things over",
-                names: &["Pyx", "Nib", "Smudge", "Cinder", "Fizz", "Tik"],
-                forms: ["Imp Lord", "Wretch", "Jester Imp"],
-                boredom: 1.2,
-                pranks: true,
-                treat: ("CHILI", "food_chili"),
-                ..BASE
-            },
-            Species::Myconid => &SpeciesInfo {
-                name: "Myconid",
-                sprite: "myconid",
-                weight: 7,
-                blurb: "Grows faster in the dark",
-                names: &["Spore", "Morel", "Puff", "Truffle", "Chanty", "Shroom"],
-                forms: ["Myconid Sage", "Blight Cap", "Puffball"],
-                hunger: 0.8,
-                night_growth: true,
-                treat: ("MOSS", "food_moss"),
-                ..BASE
-            },
-            Species::Troll => &SpeciesInfo {
-                name: "Troll",
-                sprite: "troll",
-                weight: 6,
-                blurb: "Heals fast, eats lots",
-                names: &["Bonk", "Ugg", "Moss", "Lunk", "Krag", "Gronk"],
-                forms: ["Mountain Troll", "Bog Troll", "Forest Troll"],
-                hunger: 1.3,
-                boredom: 0.8,
-                dirt: 1.3,
-                regen: 2.0,
-                treat: ("ROCK", "food_rock"),
-                ..BASE
-            },
-            Species::Mimic => &SpeciesInfo {
-                name: "Mimic",
-                sprite: "mimic",
-                weight: 3,
-                blurb: "Pretends to be a chest",
-                names: &["Chompy", "Lid", "Hinge", "Loot", "Snapper", "Coffer"],
-                forms: ["Treasure Mimic", "Rusty Mimic", "Gift Mimic"],
-                hunger: 0.7,
-                boredom: 1.2,
-                tire: 0.7,
-                stationary: true,
-                treat: ("COIN", "food_coin"),
-                ..BASE
-            },
-            Species::Dragon => &SpeciesInfo {
-                name: "Baby Dragon",
-                sprite: "dragon",
-                weight: 1,
-                blurb: "Huge appetite, never sick",
-                names: &["Ember", "Scorch", "Azure", "Talon", "Vyrm", "Cinder"],
-                forms: ["Gold Dragon", "Shadow Dragon", "Sky Dragon"],
-                hunger: 1.6,
-                boredom: 1.3,
-                regen: 1.5,
-                never_sick: true,
-                treat: ("GEM", "food_gem"),
-                ..BASE
-            },
-        }
-    }
-
-    pub fn rarity(self) -> &'static str {
-        match self.info().weight {
-            w if w >= 15 => "Common",
-            w if w >= 8 => "Uncommon",
-            w if w >= 4 => "Rare",
-            w if w >= 2 => "Very rare",
-            _ => "Legendary",
-        }
-    }
-
-    fn random() -> Species {
-        let total: u32 = Species::ALL.iter().map(|s| s.info().weight).sum();
-        let mut roll = gen_range(0, total);
-        for s in Species::ALL {
-            let w = s.info().weight;
-            if roll < w {
-                return s;
-            }
-            roll -= w;
-        }
-        Species::Goblin
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Phase {
@@ -369,8 +132,8 @@ impl DeathCause {
 /// "Goblin" for a pet that hasn't evolved, otherwise the form's name.
 pub fn title_of(species: Species, form: Option<Form>) -> &'static str {
     match form {
-        Some(f) => species.info().forms[f.index()],
-        None => species.info().name,
+        Some(f) => &species.info().forms[f.index()],
+        None => &species.info().name,
     }
 }
 
@@ -431,7 +194,7 @@ impl Food {
             Food::Meat => "MEAT",
             Food::Fruit => "FRUIT",
             Food::Sweets => "SWEET",
-            Food::Treat => species.info().treat.0,
+            Food::Treat => &species.info().treat.0,
         }
     }
 
@@ -441,7 +204,7 @@ impl Food {
             Food::Meat => "meat",
             Food::Fruit => "food_fruit",
             Food::Sweets => "food_sweets",
-            Food::Treat => species.info().treat.1,
+            Food::Treat => &species.info().treat.1,
         }
     }
 
@@ -670,7 +433,7 @@ impl Pet {
             version: crate::save::SAVE_VERSION,
             id: ((gen_range(0u32, u32::MAX) as u64) << 32) | gen_range(0u32, u32::MAX) as u64,
             phase: Phase::Egg,
-            species: Species::Goblin,
+            species: Species::default(),
             name: String::new(),
             egg_left: EGG_TIME,
             age: 0.0,
@@ -752,8 +515,8 @@ impl Pet {
 
     fn hatch(&mut self) {
         self.species = Species::random();
-        let names = self.info().names;
-        self.name = names[gen_range(0, names.len())].to_string();
+        let names = &self.info().names;
+        self.name = names[gen_range(0, names.len())].clone();
         self.phase = Phase::Alive;
         self.age = 0.0;
         self.growth = 0.0;
@@ -849,10 +612,10 @@ impl Pet {
         if self.season == Season::Winter {
             hunger_mul *= feel(1.2); // eating to keep warm
         }
-        let slime = self.species == Species::Slime;
+        let loves_rain = self.info().loves_rain;
         let mut rain_joy = 0.0;
         if self.weather.wet() {
-            if slime {
+            if loves_rain {
                 // Slimes love the rain.
                 boredom_mul *= feel(0.0);
                 rain_joy = 100.0 / 1800.0 * exposure;
@@ -860,12 +623,12 @@ impl Pet {
                 dirt_mul *= feel(1.3); // muddy
             }
         }
-        if self.weather == Weather::Storm && !slime && !self.asleep {
+        if self.weather == Weather::Storm && !loves_rain && !self.asleep {
             boredom_mul *= feel(1.5); // scared of thunder
         }
         if self.weather == Weather::Snow {
-            // Cold weather is tiring; kobolds shiver the most.
-            tire_mul *= feel(if self.species == Species::Kobold { 1.6 } else { 1.3 });
+            // Cold weather is tiring; some species (kobolds) feel it the most.
+            tire_mul *= feel(if self.info().feels_cold { 1.6 } else { 1.3 });
         }
 
         // Game speed, slowed right down for time spent with the game closed.
@@ -1021,7 +784,7 @@ impl Pet {
         if let Err(e) = self.awake_check() {
             return e;
         }
-        let treat = self.info().treat.0;
+        let treat = &self.info().treat.0;
         if !self.info().eats {
             // Skeletons don't eat, but a drink of milk is good for the bones.
             if food != Food::Treat {
@@ -1159,20 +922,14 @@ mod tests {
     fn egg_hatches() {
         let p = hatched();
         assert_eq!(p.phase, Phase::Alive);
-        assert!(p.info().names.contains(&p.name.as_str()));
+        assert!(p.info().names.contains(&p.name));
         assert!(p.personality.is_some());
         assert_eq!(p.stage(), Stage::Baby);
     }
 
     #[test]
-    fn species_weights_add_to_100() {
-        let total: u32 = Species::ALL.iter().map(|s| s.info().weight).sum();
-        assert_eq!(total, 100);
-    }
-
-    #[test]
     fn neglect_kills() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         let mut ev = Vec::new();
         for _ in 0..(6 * 3600) {
             p.tick(1.0, &mut ev);
@@ -1184,7 +941,7 @@ mod tests {
 
     #[test]
     fn grows_through_stages() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         let ev = raise(&mut p, (TEEN_GROWTH + 1.0) as u32, None);
         assert_eq!(p.stage(), Stage::Teen);
         assert!(ev.contains(&Event::BecameTeen));
@@ -1196,7 +953,7 @@ mod tests {
 
     #[test]
     fn good_care_gives_good_form() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         raise(&mut p, ADULT_GROWTH as u32 + 1, None);
         assert_eq!(p.form, Some(Form::Good));
         assert_eq!(p.title(), "Goblin Chieftain");
@@ -1205,7 +962,7 @@ mod tests {
 
     #[test]
     fn lots_of_play_gives_playful_form() {
-        let mut p = as_species(Species::Orc);
+        let mut p = as_species(Species::named("Orc"));
         raise(&mut p, ADULT_GROWTH as u32 + 1, Some(120));
         assert_eq!(p.form, Some(Form::Playful));
         assert_eq!(p.title(), "Orc Berserker");
@@ -1213,7 +970,7 @@ mod tests {
 
     #[test]
     fn neglect_gives_neglected_form() {
-        let mut p = as_species(Species::Slime);
+        let mut p = as_species(Species::named("Slime"));
         p.health = 100.0;
         let mut ev = Vec::new();
         for _ in 0..(ADULT_GROWTH as u32 + 1) {
@@ -1227,7 +984,7 @@ mod tests {
 
     #[test]
     fn myconid_grows_faster_at_night() {
-        let mut p = as_species(Species::Myconid);
+        let mut p = as_species(Species::named("Myconid"));
         p.night = true;
         p.energy = 100.0;
         let mut ev = Vec::new();
@@ -1251,7 +1008,7 @@ mod tests {
     #[test]
     fn pets_sleep_through_the_night() {
         let mut ev = Vec::new();
-        let mut p = as_species(Species::Orc);
+        let mut p = as_species(Species::named("Orc"));
         p.energy = 100.0;
         p.tick(1.0, &mut ev);
         assert!(!p.asleep, "awake by day");
@@ -1273,7 +1030,7 @@ mod tests {
     #[test]
     fn tired_pets_nap_by_day() {
         let mut ev = Vec::new();
-        let mut p = as_species(Species::Orc);
+        let mut p = as_species(Species::named("Orc"));
         p.energy = NAP_BELOW - 1.0;
         p.tick(1.0, &mut ev);
         assert!(p.asleep, "naps when tired");
@@ -1289,7 +1046,7 @@ mod tests {
     fn rested_pets_wake_up_by_day() {
         // E.g. an old save, or leaving Debug speed during a sped-up night.
         let mut ev = Vec::new();
-        let mut p = as_species(Species::Troll);
+        let mut p = as_species(Species::named("Troll"));
         p.asleep = true;
         p.energy = 75.0;
         p.tick(1.0, &mut ev);
@@ -1299,7 +1056,7 @@ mod tests {
 
     #[test]
     fn sleeping_pets_can_still_be_treated() {
-        let mut p = as_species(Species::Orc);
+        let mut p = as_species(Species::named("Orc"));
         p.asleep = true;
         p.sick = true;
         p.poops = 2;
@@ -1311,14 +1068,14 @@ mod tests {
     #[test]
     fn slimes_love_rain() {
         let mut ev = Vec::new();
-        let mut p = as_species(Species::Slime);
+        let mut p = as_species(Species::named("Slime"));
         p.happy = 50.0;
         p.energy = 100.0;
         p.weather = Weather::Rain;
         p.tick(60.0, &mut ev);
         assert!(p.happy > 50.0);
 
-        let mut o = as_species(Species::Orc);
+        let mut o = as_species(Species::named("Orc"));
         o.happy = 50.0;
         o.energy = 100.0;
         o.weather = Weather::Rain;
@@ -1330,7 +1087,7 @@ mod tests {
     fn shelter_halves_weather_effects() {
         let mut ev = Vec::new();
         let drain = |sheltered: bool, weather: Weather| {
-            let mut p = as_species(Species::Kobold);
+            let mut p = as_species(Species::named("Kobold"));
             p.energy = 100.0;
             p.weather = weather;
             p.sheltered = sheltered;
@@ -1343,8 +1100,8 @@ mod tests {
         assert!((drain(true, Weather::Clear) - clear).abs() < 1e-4);
 
         // Slimes still enjoy the rain indoors, just less.
-        let mut out = as_species(Species::Slime);
-        let mut inside = as_species(Species::Slime);
+        let mut out = as_species(Species::named("Slime"));
+        let mut inside = as_species(Species::named("Slime"));
         for p in [&mut out, &mut inside] {
             p.happy = 50.0;
             p.energy = 100.0;
@@ -1359,7 +1116,7 @@ mod tests {
     #[test]
     fn speed_scales_decay() {
         let hunger_after = |speed: Speed| {
-            let mut p = as_species(Species::Orc);
+            let mut p = as_species(Species::named("Orc"));
             p.hunger = 100.0;
             p.energy = 100.0;
             p.speed = speed;
@@ -1374,7 +1131,7 @@ mod tests {
 
     #[test]
     fn cared_for_pet_survives_a_night_away() {
-        for s in Species::ALL {
+        for s in Species::all() {
             let mut p = as_species(s);
             p.form = Some(Form::Good);
             p.growth = ADULT_GROWTH;
@@ -1394,7 +1151,7 @@ mod tests {
     #[test]
     fn kobolds_tire_in_snow() {
         let mut ev = Vec::new();
-        let (mut a, mut b) = (as_species(Species::Kobold), as_species(Species::Kobold));
+        let (mut a, mut b) = (as_species(Species::named("Kobold")), as_species(Species::named("Kobold")));
         a.energy = 100.0;
         b.energy = 100.0;
         b.weather = Weather::Snow;
@@ -1405,7 +1162,7 @@ mod tests {
 
     #[test]
     fn skeleton_never_eats() {
-        let mut p = as_species(Species::Skeleton);
+        let mut p = as_species(Species::named("Skeleton"));
         assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
         let mut ev = Vec::new();
         for _ in 0..3600 {
@@ -1417,15 +1174,15 @@ mod tests {
 
     #[test]
     fn only_awake_imps_prank_on_opening() {
-        let mut goblin = as_species(Species::Goblin);
-        let mut sleepy = as_species(Species::Imp);
+        let mut goblin = as_species(Species::named("Goblin"));
+        let mut sleepy = as_species(Species::named("Imp"));
         sleepy.asleep = true;
         for _ in 0..200 {
             assert!(!goblin.welcome_prank());
             assert!(!sleepy.welcome_prank());
         }
 
-        let mut imp = as_species(Species::Imp);
+        let mut imp = as_species(Species::named("Imp"));
         let pranks = (0..200).filter(|_| imp.welcome_prank()).count();
         assert!(pranks > 0);
         assert_eq!(imp.messes, 3, "messes cap at 3");
@@ -1433,7 +1190,7 @@ mod tests {
 
     #[test]
     fn imp_makes_messes() {
-        let mut p = as_species(Species::Imp);
+        let mut p = as_species(Species::named("Imp"));
         let mut ev = Vec::new();
         for _ in 0..3600 {
             p.energy = 100.0;
@@ -1448,7 +1205,7 @@ mod tests {
 
     #[test]
     fn dragon_never_gets_sick() {
-        let mut p = as_species(Species::Dragon);
+        let mut p = as_species(Species::named("Dragon"));
         let mut ev = Vec::new();
         for _ in 0..7200 {
             p.hygiene = 0.0;
@@ -1460,7 +1217,7 @@ mod tests {
 
     #[test]
     fn elders_die_of_old_age() {
-        let mut p = as_species(Species::Troll);
+        let mut p = as_species(Species::named("Troll"));
         p.form = Some(Form::Good);
         p.age = ELDER_AGE - 1.0;
         let mut ev = Vec::new();
@@ -1475,13 +1232,13 @@ mod tests {
 
     #[test]
     fn traits_change_care() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.personality = Some(Trait::Glutton);
         p.hunger = 50.0;
         p.feed(Food::Meat);
         assert_eq!(p.hunger, 95.0);
 
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.personality = Some(Trait::Playful);
         p.happy = 50.0;
         p.play();
@@ -1490,7 +1247,7 @@ mod tests {
 
     #[test]
     fn full_pet_refuses_food() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.hunger = 95.0;
         assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
     }
@@ -1498,7 +1255,7 @@ mod tests {
     #[test]
     fn foods_differ() {
         let fed = |food| {
-            let mut p = as_species(Species::Goblin);
+            let mut p = as_species(Species::named("Goblin"));
             p.hunger = 40.0;
             p.happy = 40.0;
             p.health = 50.0;
@@ -1514,7 +1271,7 @@ mod tests {
 
     #[test]
     fn always_room_for_dessert() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.hunger = 95.0;
         assert_eq!(p.feed(Food::Fruit).1, Reaction::Refused);
         assert_eq!(p.feed(Food::Sweets).1, Reaction::Ate);
@@ -1522,7 +1279,7 @@ mod tests {
 
     #[test]
     fn too_many_sweets_give_a_tummy_ache() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.feed(Food::Sweets);
         p.feed(Food::Sweets);
         assert!(!p.sick);
@@ -1530,7 +1287,7 @@ mod tests {
         assert!(p.sick, "third sweet in a row");
 
         // Spaced out, they're fine.
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         let mut ev = Vec::new();
         for _ in 0..5 {
             p.feed(Food::Sweets);
@@ -1541,7 +1298,7 @@ mod tests {
         assert!(!p.sick);
 
         // Dragons never get sick, even from sweets.
-        let mut d = as_species(Species::Dragon);
+        let mut d = as_species(Species::named("Dragon"));
         for _ in 0..4 {
             d.feed(Food::Sweets);
         }
@@ -1550,7 +1307,7 @@ mod tests {
 
     #[test]
     fn skeletons_only_drink_milk() {
-        let mut p = as_species(Species::Skeleton);
+        let mut p = as_species(Species::named("Skeleton"));
         p.happy = 50.0;
         assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
         assert_eq!(p.feed(Food::Treat).1, Reaction::Ate);
@@ -1561,7 +1318,7 @@ mod tests {
 
     #[test]
     fn weight_burns_off_as_food_is_used() {
-        let mut p = as_species(Species::Goblin);
+        let mut p = as_species(Species::named("Goblin"));
         p.weight = CHUBBY + 1.0;
         assert!(p.chubby());
         let mut ev = Vec::new();
@@ -1582,7 +1339,7 @@ mod tests {
         // A few hours of meals whenever there's room, plus a sweet every
         // `sweets` seconds if given.
         let diet = |food, sweets: Option<u32>| {
-            let mut p = as_species(Species::Goblin);
+            let mut p = as_species(Species::named("Goblin"));
             let mut ev = Vec::new();
             for s in 1..=(4 * 3600) {
                 p.tick(1.0, &mut ev);
@@ -1610,8 +1367,8 @@ mod tests {
 
     #[test]
     fn every_species_has_a_treat() {
-        for s in Species::ALL {
-            let (label, sprite) = s.info().treat;
+        for s in Species::all() {
+            let (label, sprite) = &s.info().treat;
             assert!(label != "TREAT" && sprite.starts_with("food_"), "{s:?}");
         }
     }

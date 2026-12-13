@@ -65,68 +65,46 @@ impl Area {
 /// `None` is the default Meadow.
 pub type Scene = Option<Species>;
 
-/// Every scene, in picker order.
+/// Every scene, in picker order: the Meadow, then each species' scene.
 pub fn all() -> impl Iterator<Item = Scene> {
-    std::iter::once(None).chain(Species::ALL.iter().map(|s| Some(*s)))
+    std::iter::once(None).chain(Species::all().filter(|s| s.info().scene.is_some()).map(Some))
+}
+
+/// Which scenery to draw: one of `species::SCENE_KINDS`.
+pub fn kind(scene: Scene) -> &'static str {
+    scene.and_then(|s| s.info().scene.as_ref()).map_or("meadow", |sc| &sc.kind)
 }
 
 pub fn name(scene: Scene) -> &'static str {
-    match scene {
-        None => "Meadow",
-        Some(Species::Goblin) => "Goblin Cave",
-        Some(Species::Slime) => "Slime Swamp",
-        Some(Species::Kobold) => "Kobold Mine",
-        Some(Species::Orc) => "Orc War Camp",
-        Some(Species::Skeleton) => "Skeleton Crypt",
-        Some(Species::Imp) => "Imp Inferno",
-        Some(Species::Myconid) => "Mushroom Grove",
-        Some(Species::Troll) => "Troll Bridge",
-        Some(Species::Mimic) => "Treasure Vault",
-        Some(Species::Dragon) => "Dragon's Peak",
-    }
+    scene.and_then(|s| s.info().scene.as_ref()).map_or("Meadow", |sc| &sc.name)
 }
 
 /// Short label for the picker thumbnails.
 pub fn short_name(scene: Scene) -> &'static str {
-    match scene {
-        None => "Meadow",
-        Some(Species::Goblin) => "Cave",
-        Some(Species::Slime) => "Swamp",
-        Some(Species::Kobold) => "Mine",
-        Some(Species::Orc) => "War camp",
-        Some(Species::Skeleton) => "Crypt",
-        Some(Species::Imp) => "Inferno",
-        Some(Species::Myconid) => "Grove",
-        Some(Species::Troll) => "Bridge",
-        Some(Species::Mimic) => "Vault",
-        Some(Species::Dragon) => "Peak",
-    }
+    scene.and_then(|s| s.info().scene.as_ref()).map_or("Meadow", |sc| &sc.label)
 }
 
 /// Whether the scene is under open sky, so weather and seasons show.
 pub fn outdoors(scene: Scene) -> bool {
-    !matches!(
-        scene,
-        Some(Species::Goblin | Species::Kobold | Species::Skeleton | Species::Imp | Species::Mimic)
-    )
+    !matches!(kind(scene), "cave" | "mine" | "crypt" | "inferno" | "vault")
 }
 
 /// Draw `scene` into `v`, a view whose origin is the top-left of the 160 x
 /// 100 design, filling `area`.
 pub fn draw(v: &View, area: Area, scene: Scene, t: f32) {
     let p = Painter { v, a: area };
-    match scene {
-        None => meadow(&p, t),
-        Some(Species::Goblin) => cave(&p, t),
-        Some(Species::Slime) => swamp(&p, t),
-        Some(Species::Kobold) => mine(&p, t),
-        Some(Species::Orc) => war_camp(&p, t),
-        Some(Species::Skeleton) => crypt(&p, t),
-        Some(Species::Imp) => inferno(&p, t),
-        Some(Species::Myconid) => grove(&p, t),
-        Some(Species::Troll) => bridge(&p, t),
-        Some(Species::Mimic) => vault(&p, t),
-        Some(Species::Dragon) => peak(&p, t),
+    match kind(scene) {
+        "cave" => cave(&p, t),
+        "swamp" => swamp(&p, t),
+        "mine" => mine(&p, t),
+        "war_camp" => war_camp(&p, t),
+        "crypt" => crypt(&p, t),
+        "inferno" => inferno(&p, t),
+        "grove" => grove(&p, t),
+        "bridge" => bridge(&p, t),
+        "vault" => vault(&p, t),
+        "peak" => peak(&p, t),
+        _ => meadow(&p, t),
     }
 }
 
@@ -637,9 +615,18 @@ mod tests {
     #[test]
     fn every_scene_has_a_name() {
         let names: Vec<_> = all().map(name).collect();
-        assert_eq!(names.len(), Species::ALL.len() + 1);
+        assert_eq!(names.len(), Species::count() + 1);
         assert!(names.iter().all(|n| !n.is_empty()));
         assert!(all().all(|s| text_fits(short_name(s))));
+        assert_eq!(name(Some(Species::named("Dragon"))), "Dragon's Peak");
+    }
+
+    #[test]
+    fn underground_scenes_are_sheltered() {
+        let indoors: Vec<_> =
+            Species::all().filter(|s| !outdoors(Some(*s))).map(|s| s.info().id.as_str()).collect();
+        assert_eq!(indoors, ["Goblin", "Kobold", "Skeleton", "Imp", "Mimic"]);
+        assert!(outdoors(None));
     }
 
     /// Thumbnail labels must fit under a 48-pixel thumbnail.

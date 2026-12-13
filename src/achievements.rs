@@ -101,12 +101,12 @@ impl Achievement {
         match self {
             Achievement::FirstSteps => !j.species.is_empty(),
             Achievement::Shiny => !j.shinies.is_empty(),
-            Achievement::Dragon => j.species.contains(&Species::Dragon),
-            Achievement::TrollKeeper => j.forms.iter().any(|(s, _)| *s == Species::Troll),
-            Achievement::ShapeShifter => Species::ALL
-                .iter()
-                .any(|s| j.forms.iter().filter(|(fs, _)| fs == s).count() >= 3),
-            Achievement::MonsterMaster => j.species.len() >= Species::ALL.len(),
+            Achievement::Dragon => Species::find("Dragon").is_some_and(|d| j.species.contains(&d)),
+            Achievement::TrollKeeper => j.forms.iter().any(|(s, _)| s.info().id == "Troll"),
+            Achievement::ShapeShifter => {
+                Species::all().any(|s| j.forms.iter().filter(|(fs, _)| *fs == s).count() >= 3)
+            }
+            Achievement::MonsterMaster => j.species.len() >= Species::count(),
             Achievement::Gourmet => c.fed >= 100,
             Achievement::Playmate => c.played >= 100,
             Achievement::Nurse => c.cured >= 10,
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn unlocks_once() {
         let mut j = Journal::default();
-        let p = alive(Species::Troll);
+        let p = alive(Species::named("Troll"));
         j.observe(&p);
         assert_eq!(j.award(&p), vec![Achievement::FirstSteps]);
         assert!(j.award(&p).is_empty());
@@ -185,14 +185,14 @@ mod tests {
     #[test]
     fn troll_adulthood_and_shapeshifter() {
         let mut j = Journal::default();
-        let mut p = alive(Species::Troll);
+        let mut p = alive(Species::named("Troll"));
         p.form = Some(Form::Good);
         j.observe(&p);
         let got = j.award(&p);
         assert!(got.contains(&Achievement::TrollKeeper));
         assert!(!got.contains(&Achievement::ShapeShifter));
         for f in Form::ALL {
-            j.forms.insert((Species::Troll, f));
+            j.forms.insert((Species::named("Troll"), f));
         }
         assert!(j.award(&p).contains(&Achievement::ShapeShifter));
     }
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn spotless_day_needs_a_full_day() {
         let mut j = Journal::default();
-        let mut p = alive(Species::Goblin);
+        let mut p = alive(Species::named("Goblin"));
         p.clean_streak = CLEAN_DAY - 1.0;
         assert!(!j.award(&p).contains(&Achievement::SpotlessDay));
         p.clean_streak = CLEAN_DAY;

@@ -203,10 +203,12 @@ Use the trained RPG stats (Section 2) for:
 Move drawing, input, and animation into separate modules such as `ui.rs`,
 `scene.rs`, and `input.rs` before adding more features.
 
-### Data-driven species (M)
+### ~~Data-driven species (M)~~ ✅ Done
 Move species stats, names, and blurbs out of code and into a text file next to
 `sprites.txt`. New monsters could then be added without recompiling, or by
 mods.
+
+*Done: `assets/species.txt` holds every species, and `mods/species.txt` and `mods/sprites.txt` in the data folder add or replace monsters without recompiling. Backgrounds are still drawn in code, so a modded monster reuses a built-in one.*
 
 ### ~~Versioned save format (S)~~ ✅ Done
 Add a `version` field to `save.json` and use `#[serde(default)]` on new fields,

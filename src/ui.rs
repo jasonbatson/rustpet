@@ -3,7 +3,7 @@
 use crate::art::{Art, View, VH, VW};
 use crate::audio::{Audio, Sfx, Tune};
 use crate::journal::Journal;
-use crate::pet::{self, Pet, Phase, Reaction, Stage};
+use crate::pet::{Pet, Phase, Reaction, Stage};
 use crate::scene::need;
 use crate::scenery;
 use crate::weather::{self, Season, Weather};
@@ -402,7 +402,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     }
 
     let alive = pet.phase == Phase::Alive;
-    let stationary = alive && pet.info().stationary;
+    let stationary = alive && pet.info().stationary();
 
     // Mimics flip between showing themselves and hiding as a chest.
     if stationary && !pet.asleep && ui.anim.is_none() {
@@ -458,7 +458,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     }
 
     // Slimes love the rain.
-    if alive && !pet.asleep && pet.species == pet::Species::Slime && pet.weather.wet() && every(3.0) {
+    if alive && !pet.asleep && pet.info().loves_rain && pet.weather.wet() && every(3.0) {
         ui.spawn("heart", ui.pet_x, ground - 30.0, 0.0, -10.0, 1.2);
     }
 

@@ -6,7 +6,7 @@
 //! minutes), with odds that depend on the season.
 
 use crate::art::{hex, View};
-use crate::pet::{Species, TimeOfDay, PERIOD_SECS};
+use crate::pet::{TimeOfDay, PERIOD_SECS};
 use crate::scenery::{self, Area, Scene};
 use macroquad::prelude::Color;
 
@@ -192,12 +192,12 @@ const CRYPT: [Opening; 1] = [window(72.0, 12.0, 16.0, 20.0, "5a5a6a")];
 const VAULT: [Opening; 2] = [window(58.0, 8.0, 10.0, 14.0, "4a4058"), window(92.0, 8.0, 10.0, 14.0, "4a4058")];
 
 fn openings(scene: Scene) -> &'static [Opening] {
-    match scene {
-        Some(Species::Goblin) => &CAVE,
-        Some(Species::Kobold) => &MINE,
-        Some(Species::Imp) => &INFERNO,
-        Some(Species::Skeleton) => &CRYPT,
-        Some(Species::Mimic) => &VAULT,
+    match scenery::kind(scene) {
+        "cave" => &CAVE,
+        "mine" => &MINE,
+        "inferno" => &INFERNO,
+        "crypt" => &CRYPT,
+        "vault" => &VAULT,
         _ => &[],
     }
 }

@@ -174,7 +174,8 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 _ if !pet.asleep => dy = if (t * 2.5).sin() > 0.0 { -1.0 } else { 0.0 },
                 _ => {}
             }
-            let hidden = info.stationary && (pet.asleep || ui.disguised);
+            let disguise = info.disguise.as_deref().filter(|_| pet.asleep || ui.disguised);
+            let hidden = disguise.is_some();
             if hidden {
                 dy = 0.0;
             }
@@ -186,14 +187,14 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             };
             let look_key = pet.look_key();
             let sprite = PetSprite {
-                sprite: if hidden { "mimic_closed" } else { info.sprite },
-                species: info.sprite,
+                sprite: disguise.unwrap_or(&info.sprite),
+                species: &info.sprite,
                 look: look_key.as_deref(),
                 shiny: pet.shiny,
                 cane: stage == Stage::Elder,
             };
             // Kobolds shiver in the snow.
-            let shiver = if pet.species == pet::Species::Kobold
+            let shiver = if info.feels_cold
                 && pet.weather == Weather::Snow
                 && !pet.asleep
                 && anim.is_none()

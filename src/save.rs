@@ -213,7 +213,7 @@ mod tests {
     fn loads_version_0_save() {
         let pet = parse(V0_SAVE.as_bytes()).unwrap();
         assert_eq!(pet.version, SAVE_VERSION);
-        assert_eq!(pet.species, Species::Orc);
+        assert_eq!(pet.species, Species::named("Orc"));
         assert_eq!(pet.name, "Grukk");
         assert_eq!(pet.poops, 2);
         assert!(pet.sick);

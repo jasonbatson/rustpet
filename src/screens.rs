@@ -161,9 +161,9 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
     let counts = format!(
         "SPECIES {}/{}  FORMS {}/{}",
         j.species.len(),
-        Species::ALL.len(),
+        Species::count(),
         j.forms.len(),
-        Species::ALL.len() * 3
+        Species::count() * 3
     );
     text(v, &counts, VW - 4.0 - text_width(&counts), 3.0, dim);
 
@@ -173,7 +173,7 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
     }
 
     let mut hover: Option<String> = None;
-    for (i, &s) in Species::ALL.iter().enumerate() {
+    for (i, s) in Species::all().enumerate() {
         let info = s.info();
         let y = 24.0 + i as f32 * 16.0;
         let known = j.species.contains(&s);
@@ -187,9 +187,9 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
             solid: (!known).then(|| hex(SILHOUETTE)),
             ..DrawOpts::default()
         };
-        let base = PetSprite { sprite: info.sprite, species: info.sprite, look: None, shiny: false, cane: false };
+        let base = PetSprite { sprite: &info.sprite, species: &info.sprite, look: None, shiny: false, cane: false };
         art.draw_pet(v, &base, 3.0, y, 1.0, opts);
-        text(v, if known { info.name } else { "???" }, 22.0, y + 2.0, if known { white } else { dim });
+        text(v, if known { &info.name } else { "???" }, 22.0, y + 2.0, if known { white } else { dim });
         text(v, s.rarity(), 22.0, y + 9.0, dim);
         if j.shinies.contains(&s) {
             text(v, "*", 22.0 + text_width(s.rarity()) + 3.0, y + 9.0, gold);
@@ -205,7 +205,7 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
         for (f, x) in Form::ALL.iter().zip(FORM_X) {
             let have = j.has_form(s, *f);
             let key = look_key(s, *f);
-            let sprite = PetSprite { sprite: info.sprite, species: info.sprite, look: Some(&key), shiny: false, cane: false };
+            let sprite = PetSprite { sprite: &info.sprite, species: &info.sprite, look: Some(&key), shiny: false, cane: false };
             let opts = DrawOpts {
                 solid: (!have).then(|| hex(SILHOUETTE)),
                 ..DrawOpts::default()
@@ -221,7 +221,7 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, mouse: (f32, f32), focus:
         }
     }
 
-    let back = focus == Some(Species::ALL.len());
+    let back = focus == Some(Species::count());
     footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"), mouse, back, false);
 }
 
@@ -259,8 +259,8 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f
         let info = g.species.info();
         let key = g.form.map(|f| look_key(g.species, f));
         let sprite = PetSprite {
-            sprite: info.sprite,
-            species: info.sprite,
+            sprite: &info.sprite,
+            species: &info.sprite,
             look: key.as_deref(),
             shiny: g.shiny,
             cane: false,
@@ -334,7 +334,7 @@ pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet, mouse: (f32, f32)
         let y = 120.0 + row as f32 * 18.0;
         let info = g.species.info();
         let key = g.form.map(|f| look_key(g.species, f));
-        let sprite = PetSprite { sprite: info.sprite, species: info.sprite, look: key.as_deref(), shiny: g.shiny, cane: false };
+        let sprite = PetSprite { sprite: &info.sprite, species: &info.sprite, look: key.as_deref(), shiny: g.shiny, cane: false };
         let opts = DrawOpts { grey: 0.6, eyes_closed: true, ..DrawOpts::default() };
         art.draw_pet(v, &sprite, 3.0, y - 4.0, 1.0, opts);
         let line = format!("{} - {} - {}", g.name, fmt_lifetime(g.age), g.cause.map(|c| c.describe()).unwrap_or("?")).to_uppercase();

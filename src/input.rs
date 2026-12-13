@@ -278,7 +278,7 @@ fn touch_pet(ui: &mut Ui, pet: &mut Pet) {
 /// scroll instead, so have none.
 pub fn page_items(screen: Screen) -> usize {
     match screen {
-        Screen::Bestiary => Species::ALL.len(),
+        Screen::Bestiary => Species::count(),
         Screen::Scenery => scenery::all().count(),
         Screen::Settings => screens::SETTING_ROWS,
         _ => 0,
