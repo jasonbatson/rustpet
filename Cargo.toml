@@ -19,3 +19,6 @@ fullscreen = true
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "userPortrait"
+# Required since Android 12 (target SDK 31) for an activity with an intent
+# filter; without it the installer rejects the APK as malformed.
+"android:exported" = "true"
