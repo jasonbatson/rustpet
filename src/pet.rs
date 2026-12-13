@@ -4,6 +4,7 @@
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
 pub use crate::species::{Species, SpeciesInfo};
+use crate::training::Stats;
 use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -37,7 +38,7 @@ pub const CHUBBY: f32 = 50.0;
 /// as much weight for each point of Food they give, so a pet on them stays the
 /// same weight; fruit adds less and sweets much more.
 const BURN_PER_FOOD: f32 = 0.1;
-/// Weight burned by each game of Play.
+/// Weight burned by each game of Play or training session.
 const PLAY_BURN: f32 = 3.0;
 /// Sugar from sweets wears off at one sweet per this many seconds...
 const SUGAR_WEAR_OFF: f32 = 600.0;
@@ -238,6 +239,8 @@ pub enum Event {
 pub enum Reaction {
     Ate,
     Played,
+    /// Finished a training drill.
+    Trained,
     Cleaned,
     Cured,
     Refused,
@@ -288,6 +291,8 @@ pub struct Pet {
     /// Sweets eaten recently, wearing off over time. See `SUGAR_LIMIT`.
     pub sugar: f32,
     pub asleep: bool,
+    /// Strength, Speed and Magic, raised by training.
+    pub stats: Stats,
     /// Whether it's currently night-time. Set from the clock before each
     /// tick rather than saved.
     #[serde(skip)]
@@ -456,6 +461,7 @@ impl Pet {
             weight: 0.0,
             sugar: 0.0,
             asleep: false,
+            stats: Stats::default(),
             night: false,
             season: Season::Spring,
             weather: Weather::Clear,
@@ -697,7 +703,7 @@ impl Pet {
         if problems > 0.0 {
             self.health -= dt * problems * 100.0 / 1800.0 * decay;
         } else {
-            self.health += dt * 100.0 / 1200.0 * sp.regen;
+            self.health += dt * 100.0 / 1200.0 * sp.regen * self.stats.mending();
         }
 
         // Sleep cycle. Pets go to bed when night falls and sleep until
@@ -770,7 +776,7 @@ impl Pet {
 
     // ------------------------------------------------------------ actions
 
-    fn awake_check(&self) -> Result<(), (String, Reaction)> {
+    pub(crate) fn awake_check(&self) -> Result<(), (String, Reaction)> {
         match self.phase {
             Phase::Egg => Err(("The egg wiggles...".into(), Reaction::Nothing)),
             Phase::Dead => Err(("...".into(), Reaction::Nothing)),
@@ -836,17 +842,23 @@ impl Pet {
         }
         let fun = if self.has(Trait::Playful) { 35.0 } else { 25.0 };
         let cost = if self.has(Trait::Lazy) { 15.0 } else { 10.0 };
+        self.spend(cost * self.stats.effort(), fun);
+        if self.form.is_none() {
+            self.plays += 1;
+        }
+        ("Wheee!".into(), Reaction::Played)
+    }
+
+    /// The cost of a game or a training session: `energy`, and a little
+    /// Food, Clean and weight. It's worth `fun` points of Fun.
+    pub(crate) fn spend(&mut self, energy: f32, fun: f32) {
         bump(&mut self.happy, fun);
-        bump(&mut self.energy, -cost);
+        bump(&mut self.energy, -energy);
         if self.info().eats {
             bump(&mut self.hunger, -5.0);
         }
         bump(&mut self.hygiene, -5.0);
         bump(&mut self.weight, -PLAY_BURN);
-        if self.form.is_none() {
-            self.plays += 1;
-        }
-        ("Wheee!".into(), Reaction::Played)
     }
 
     pub fn clean(&mut self) -> (String, Reaction) {

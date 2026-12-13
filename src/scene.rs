@@ -3,6 +3,7 @@
 use crate::art::{self, hex, text, text_centered, DrawOpts, PetSprite, View, VW};
 use crate::pet::{self, Pet, Phase, Reaction, Speed, Stage, TimeOfDay};
 use crate::scenery;
+use crate::training::{Drill, Stat, Step, LIFT_ZONE, ROUNDS, RUNES};
 use crate::ui::*;
 use crate::weather::{self, Weather};
 use macroquad::prelude::*;
@@ -165,7 +166,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             let mut flip = ui.face_left;
             let anim = ui.anim;
             match anim {
-                Some((Reaction::Played, el)) => dy = -((el * PI * 2.0).sin().abs() * 18.0).round(),
+                Some((Reaction::Played | Reaction::Trained, el)) => dy = -((el * PI * 2.0).sin().abs() * 18.0).round(),
                 Some((Reaction::Ate, el)) => dy = if (el * 8.0).sin() > 0.0 { -1.0 } else { 0.0 },
                 Some((Reaction::Refused, el)) => flip = (el * 7.0) as i32 % 2 == 0,
                 Some((Reaction::Cured, el)) | Some((Reaction::Cleaned, el)) => {
@@ -228,7 +229,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             }
 
             // Thought bubble showing the most urgent need.
-            if ui.anim.is_none() && !hidden {
+            if ui.anim.is_none() && ui.drill.is_none() && !hidden {
                 let need = need(pet);
                 if let Some(icon) = need {
                     if (t * 1.5).fract() < 0.7 {
@@ -292,6 +293,9 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     }
     if ui.flash > 0.0 {
         area.fill(&play, Color::new(1.0, 1.0, 1.0, ui.flash.min(1.0) * 0.8));
+    }
+    if let Some(d) = &ui.drill {
+        draw_drill(v, ui, d);
     }
 
     // Keyboard cursor on the pet: gold corner brackets.
@@ -359,8 +363,10 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     v.rect(lay.x0, PLAY_Y + lay.play_h(), v.w(), 1.0, hex("0d0d14"));
 
     // ------------------------------------------------------------ message
-    let msg = if ui.food_menu && ui.msg_t <= 0.0 {
-        "PICK A FOOD".to_string()
+    let msg = if let Some(d) = &ui.drill {
+        d.prompt()
+    } else if let Some(menu) = ui.menu.filter(|_| ui.msg_t <= 0.0) {
+        menu.prompt().to_string()
     } else if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
         "PRESS ANY BUTTON FOR A NEW EGG".to_string()
     } else if ui.msg_t > 0.0 {
@@ -371,8 +377,11 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         // Cycle through facts about the pet.
         let info = pet.info();
         let shiny = if pet.shiny { "Shiny " } else { "" };
+        let talents: Vec<&str> = info.talents.iter().map(|t| t.name()).collect();
         let facts = [
             info.blurb.to_string(),
+            pet.stats.summary(),
+            if talents.is_empty() { String::new() } else { format!("Talent: {}", talents.join(", ")) },
             format!("{}, {} old", pet.stage().name(), fmt_age(pet.age)),
             pet.personality.map(|p| p.blurb().to_string()).unwrap_or_default(),
             format!("{}{} {}", shiny, pet.species.rarity(), info.name),
@@ -387,25 +396,37 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
 
     // ------------------------------------------------------------ buttons
     // Each care button has a meter for the need it meets, and a red edge and
-    // a blinking "!" when that need wants doing now. The Feed menu shows the
-    // foods in place of the care buttons, on warmer colours, without meters.
+    // a blinking "!" when that need wants doing now. A menu shows its choices
+    // in place of the care buttons, on its own colours: the foods without
+    // meters, and on the Play menu, each drill with a meter for its stat.
+    if let Some(d) = &ui.drill {
+        drill_buttons(v, ui, d, mouse, t);
+        return;
+    }
     for (i, &(label, icon, _, _)) in BUTTONS.iter().enumerate() {
-        let (label, icon) = if ui.food_menu {
-            let food = pet::Food::ALL[i];
-            (food.label(pet.species), food.sprite(pet.species))
-        } else {
-            (label, icon)
+        let (label, icon, meter) = match ui.menu {
+            Some(Menu::Food) => {
+                let food = pet::Food::ALL[i];
+                (food.label(pet.species), food.sprite(pet.species), None)
+            }
+            Some(Menu::Play) => match play_choice(i) {
+                None => (BUTTONS[1].0, BUTTONS[1].1, care_need(pet, 1).map(|(v, now)| (v, bar_color(v), now))),
+                Some(stat) => {
+                    let (label, icon) = stat.drill();
+                    (label, icon, Some((pet.stats.get(stat), hex(STAT_BLUE), false)))
+                }
+            },
+            None => (label, icon, care_need(pet, i).map(|(v, now)| (v, bar_color(v), now))),
         };
-        let (face, lit, edge) = if ui.food_menu {
-            (hex("4a3a33"), hex("66504a"), hex("3a2a25"))
-        } else {
-            (hex("33334a"), hex("4a4a66"), hex("25253a"))
+        let (face, lit, edge) = match ui.menu {
+            Some(Menu::Food) => (hex("4a3a33"), hex("66504a"), hex("3a2a25")),
+            Some(Menu::Play) => (hex("2f414a"), hex("455d6a"), hex("22313a")),
+            None => (hex("33334a"), hex("4a4a66"), hex("25253a")),
         };
         let r = lay.button_rect(i);
         let focused = ui.focused(Target::Care(i));
         let hover = r.contains(mouse.into()) || focused;
-        let need = if ui.food_menu { None } else { care_need(pet, i) };
-        let urgent = need.is_some_and(|(_, now)| now);
+        let urgent = meter.is_some_and(|(_, _, now)| now);
         let border = if focused {
             hex("f2c94c")
         } else if urgent {
@@ -416,16 +437,16 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         v.rect(r.x, r.y, r.w, r.h, border);
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { lit } else { face });
         v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, edge);
-        let (icon_y, label_y) = if need.is_some() { (3.0, 20.0) } else { (4.0, 22.0) };
+        let (icon_y, label_y) = if meter.is_some() { (3.0, 20.0) } else { (4.0, 22.0) };
         art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + icon_y, 2.0, DrawOpts::default());
         text_centered(v, label, r.x + r.w / 2.0, r.y + label_y, if hover { white } else { hex("c0c0d0") });
         text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
-        if let Some((val, _)) = need {
+        if let Some((val, col, _)) = meter {
             let (mx, my, mw) = (r.x + 3.0, r.y + 27.0, r.w - 6.0);
             v.rect(mx, my, mw, 5.0, hex("0d0d14"));
             let w = ((mw - 2.0) * val / 100.0).round();
             if w > 0.0 {
-                v.rect(mx + 1.0, my + 1.0, w, 3.0, bar_color(val));
+                v.rect(mx + 1.0, my + 1.0, w, 3.0, col);
             }
         }
         if urgent && (t * 3.0).fract() < 0.6 {
@@ -433,5 +454,114 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             v.rect(bx, by, 7.0, 7.0, hex("e0504a"));
             text(v, "!", bx + 2.0, by + 1.0, white);
         }
+    }
+}
+
+/// Colour of the stat meters on the Play menu.
+const STAT_BLUE: &str = "5b8bd6";
+
+/// The Spell drill's runes: label, sprite and colour.
+const RUNE_LOOKS: [(&str, &str, &str); RUNES] = [
+    ("FIRE", "rune_fire", "e0504a"),
+    ("ICE", "rune_ice", "4fa8ff"),
+    ("LEAF", "rune_leaf", "5fc45a"),
+    ("STAR", "rune_star", "f2c94c"),
+];
+
+/// A drill's display in the play area: a pip for each round, and the Lift
+/// meter, the Dash signal and each round's result.
+fn draw_drill(v: &View, ui: &Ui, d: &Drill) {
+    let ground = ui.lay.ground_y();
+    let gold = hex("f2c94c");
+    let (green, red) = (hex("5fc45a"), hex("e0504a"));
+
+    let y = BOOK_RECT.bottom() + 4.0;
+    let left = VW / 2.0 - (ROUNDS as f32 * 8.0 - 2.0) / 2.0;
+    for i in 0..ROUNDS {
+        let x = left + i as f32 * 8.0;
+        let c = match d.results.get(i) {
+            Some(true) => green,
+            Some(false) => red,
+            None if i == d.round() => gold,
+            None => hex("33334a"),
+        };
+        v.rect(x, y, 6.0, 6.0, hex("0d0d14"));
+        v.rect(x + 1.0, y + 1.0, 4.0, 4.0, c);
+    }
+
+    // Big words over the pet.
+    let big = v.sub(0.0, ground - 70.0, 2.0);
+    let say = |word: &str, c: Color| text_centered(&big, word, VW / 4.0, 0.0, c);
+    match d.step {
+        Step::Result(hit) => say(d.note, if hit { green } else { red }),
+        Step::Play if d.stat == Stat::Speed => {
+            if d.go() {
+                say("GO!", green);
+            } else {
+                say("READY", gold);
+            }
+        }
+        _ => {}
+    }
+
+    // The Lift power meter, beside the pet, with the gold zone at the top.
+    if d.stat == Stat::Strength {
+        let (h, w) = (40.0, 6.0);
+        let x = if ui.pet_x + 40.0 < ui.lay.x1 { ui.pet_x + 30.0 } else { ui.pet_x - 36.0 };
+        let top = ground - 4.0 - h;
+        let inner = h - 2.0;
+        v.rect(x, top, w, h, hex("0d0d14"));
+        v.rect(x + 1.0, top + 1.0, w - 2.0, inner, hex("33334a"));
+        v.rect(x + 1.0, top + 1.0, w - 2.0, (inner * (1.0 - LIFT_ZONE)).round(), gold);
+        if d.step == Step::Play {
+            let my = (top + 1.0 + inner * (1.0 - d.power())).round();
+            v.rect(x - 2.0, my - 1.0, w + 4.0, 2.0, WHITE);
+        }
+    }
+}
+
+/// The buttons during a drill: one big button for Lift and Dash, or the
+/// four runes for Spell.
+fn drill_buttons(v: &View, ui: &Ui, d: &Drill, mouse: (f32, f32), t: f32) {
+    let art = &ui.art;
+    let lay = ui.lay;
+    let m: Vec2 = mouse.into();
+    let white = hex("f0f0f0");
+    if d.stat != Stat::Magic {
+        let (first, last) = (lay.button_rect(0), lay.button_rect(BUTTONS.len() - 1));
+        let r = Rect::new(first.x, first.y, last.right() - first.x, first.h);
+        let ready = d.step == Step::Play && (d.stat == Stat::Strength || d.go());
+        let face = if ready && (t * 6.0).fract() < 0.5 { hex("4a4a66") } else { hex("33334a") };
+        v.rect(r.x, r.y, r.w, r.h, if ready { hex("f2c94c") } else { hex("0d0d14") });
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if r.contains(m) { hex("4a4a66") } else { face });
+        v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
+        let (label, icon) = d.stat.drill();
+        let label = format!("{label}!");
+        let w = 16.0 + 4.0 + art::text_width(&label);
+        let x = (r.x + (r.w - w) / 2.0).round();
+        art.draw(v, icon, &["common"], x, r.y + 9.0, 2.0, DrawOpts::default());
+        text(v, &label, x + 20.0, r.y + 15.0, white);
+        return;
+    }
+    let lit = d.lit();
+    let waiting = d.step == Step::Play && !d.showing();
+    for (i, (label, sprite, col)) in RUNE_LOOKS.iter().enumerate() {
+        let r = lay.button_rect(i);
+        let c = hex(col);
+        let on = lit == Some(i);
+        let hover = waiting && (r.contains(m) || ui.focused(Target::Care(i)));
+        let face = if on {
+            hex("f4f4f4")
+        } else if hover {
+            Color::new(c.r * 0.55, c.g * 0.55, c.b * 0.55, 1.0)
+        } else {
+            Color::new(c.r * 0.3, c.g * 0.3, c.b * 0.3, 1.0)
+        };
+        let border = if ui.focused(Target::Care(i)) { hex("f2c94c") } else if on { c } else { hex("0d0d14") };
+        v.rect(r.x, r.y, r.w, r.h, border);
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, face);
+        art.draw(v, sprite, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
+        text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if on { c } else { white });
+        text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
     }
 }

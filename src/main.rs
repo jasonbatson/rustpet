@@ -15,6 +15,7 @@ mod save;
 mod scenery;
 mod screens;
 mod species;
+mod training;
 mod weather;
 
 use audio::{Audio, Sfx};
@@ -134,7 +135,8 @@ async fn main() {
         clock: None,
         now: pet::now_secs(),
         clock_ahead: 0.0,
-        food_menu: false,
+        menu: None,
+        drill: None,
         menu_t: 0.0,
         eating: "meat",
         chubby: None,
@@ -223,6 +225,8 @@ async fn main() {
         for _ in 0..speed.time_scale() {
             pet.tick(dt, &mut events);
         }
+        // Drills run in real time, whatever the game speed.
+        ui::tick_drill(&mut ui, &mut pet, &mut journal, dt);
         for e in events.drain(..) {
             ui.audio.play(match e {
                 Event::Hatched => Sfx::Hatch,

@@ -5,6 +5,7 @@
 //! ("Goblin"), so the list can grow and reorder freely.
 
 use crate::art::Art;
+use crate::training::Stat;
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -64,6 +65,8 @@ pub struct SpeciesInfo {
     /// Favourite food: the button label and its sprite in `sprites.txt`.
     pub treat: (String, String),
     pub scene: Option<SceneInfo>,
+    /// Stats it trains faster.
+    pub talents: Vec<Stat>,
 }
 
 impl SpeciesInfo {
@@ -146,6 +149,12 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
                     _ => &mut info.regen,
                 } = x;
             }
+            "talent" => {
+                info.talents = value
+                    .split_whitespace()
+                    .map(|t| Stat::parse(t).ok_or_else(|| err(&format!("unknown stat '{t}'"))))
+                    .collect::<Result<_, _>>()?;
+            }
             "disguise" => info.disguise = Some(value.to_string()),
             "scene" => {
                 let (kind, rest) = value.split_once(char::is_whitespace).ok_or_else(|| err("expected a kind and a name"))?;
@@ -206,6 +215,7 @@ fn blank(id: &str) -> SpeciesInfo {
         disguise: None,
         treat: (String::new(), String::new()),
         scene: None,
+        talents: Vec::new(),
     }
 }
 

@@ -63,18 +63,20 @@ Every egg hatches into one of ten monsters, picked at random. Each species has
 its own look, a pool of names, and a temperament that changes how fast its needs
 drop. A few have special rules of their own.
 
-| Monster     | Hatch chance | Rarity    | Temperament               |
-|-------------|--------------|-----------|---------------------------|
-| Goblin      | 21%          | Common    | Gets bored fast           |
-| Slime       | 21%          | Common    | Stays squeaky clean       |
-| Kobold      | 14%          | Uncommon  | Hyper but tires out       |
-| Orc         | 9%           | Uncommon  | Tough but always hungry   |
-| Skeleton    | 9%           | Uncommon  | Never eats, gets dusty    |
-| Imp         | 9%           | Uncommon  | Knocks things over        |
-| Myconid     | 7%           | Rare      | Grows faster in the dark  |
-| Troll       | 6%           | Rare      | Heals fast, eats lots     |
-| Mimic       | 3%           | Very rare | Pretends to be a chest    |
-| Baby Dragon | 1%           | Legendary | Huge appetite, never sick |
+| Monster     | Hatch chance | Rarity    | Temperament               | Talent   |
+|-------------|--------------|-----------|---------------------------|----------|
+| Goblin      | 21%          | Common    | Gets bored fast           | Speed    |
+| Slime       | 21%          | Common    | Stays squeaky clean       | Magic    |
+| Kobold      | 14%          | Uncommon  | Hyper but tires out       | Speed    |
+| Orc         | 9%           | Uncommon  | Tough but always hungry   | Strength |
+| Skeleton    | 9%           | Uncommon  | Never eats, gets dusty    | Speed    |
+| Imp         | 9%           | Uncommon  | Knocks things over        | Magic    |
+| Myconid     | 7%           | Rare      | Grows faster in the dark  | Magic    |
+| Troll       | 6%           | Rare      | Heals fast, eats lots     | Strength |
+| Mimic       | 3%           | Very rare | Pretends to be a chest    | Strength |
+| Baby Dragon | 1%           | Legendary | Huge appetite, never sick | All three |
+
+The talent is the stat a species trains fastest (see [Training](#training)).
 
 Each monster can grow into one of three adult forms depending on how you raise
 it (see [Growing up](#growing-up)).
@@ -201,7 +203,7 @@ down.
 | Key       | Button | Effect                                                                 |
 |-----------|--------|------------------------------------------------------------------------|
 | 1 / F     | Feed   | Opens the food menu (see [Food](#food)). A poop follows a few minutes after eating |
-| 2 / P     | Play   | +25 Fun, costs some Energy, Food and Clean. Needs Energy and good health |
+| 2 / P     | Play   | Opens the play menu: a game (+25 Fun, costs some Energy, Food and Clean) or training (see [Training](#training)). Needs Energy and good health |
 | 3 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
 | 4 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
@@ -213,7 +215,7 @@ down.
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
 | V         |        | Cycle sound: sound and music on, music off, or everything off          |
-| Esc       |        | Close the food menu or the open journal screen; otherwise save and quit |
+| Esc       |        | Close the food or play menu, stop a training drill, or close the open journal screen; otherwise save and quit |
 
 **Mouse or touch only:** every button, icon and the pet can be clicked or
 tapped. Tap the bar along the bottom of a journal screen to go back. On the
@@ -250,6 +252,37 @@ used up and with each game of Play. Meat and favourites burn off as fast as
 they go on, fruit is slimming, and sweets pile it on. A pet that gets too
 heavy shows a **CHUBBY** badge: it tires faster, can fall sick, and counts as
 neglected while it's growing up.
+
+### Training
+Play swaps the care buttons for a play menu: **PLAY** for a plain game, then a
+training drill for each of the pet's three stats. Each training button has a
+blue meter showing the stat, from 0 to 100. The menu works like the food menu
+(1–4, a tap or the highlight; P, Esc or a tap elsewhere closes it).
+
+A drill has three quick rounds, with a pip for each one above the pet:
+
+| Drill | Stat     | How to play                                                     |
+|-------|----------|-----------------------------------------------------------------|
+| Lift  | Strength | A power meter rises and falls beside the pet. Tap (or press Space) while it's in the gold zone at the top. It speeds up each round |
+| Dash  | Speed    | Wait for **GO!**, then tap as fast as you can. Tapping early is a false start, and you have half a second once it shows |
+| Spell | Magic    | Watch the runes light up on the buttons (Fire, Ice, Leaf, Star), then repeat them in order with taps, the 1–4 keys or the highlight. Three runes, then four, then five |
+
+Every session raises the stat a little, and each round won adds more: a
+perfect session gives about 7 points to a fresh teen or adult. Babies and
+elders learn at half speed, a species' talent trains half as fast again, and
+gains slow down as a stat nears 100. A session costs about as much Energy,
+Food and Clean as a game of Play (more for a Lazy pet), burns off the same
+weight, and is worth a little Fun for each round won. A pet won't train when
+it's tired or sick. Esc stops a drill without cost.
+
+Stats already do a little, ahead of battles to come:
+
+- **Strength**: play and training cost less Energy, up to a quarter less.
+- **Speed**: the pet walks around faster, up to twice as fast.
+- **Magic**: Health recovers faster, up to half as fast again.
+
+The message bar shows the stats (`STR 23  SPD 61  MAG 8`) among its facts,
+and they're kept in the save.
 
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
@@ -440,8 +473,8 @@ The monsters are plain text, in two files compiled into the binary:
 ### Species
 
 `assets/species.txt` gives every species its name, hatch chance, bestiary
-blurb, pet names, adult form names, favourite food, background, and how fast
-each need drains. It also sets flags for the special rules, such as `never_eats`
+blurb, pet names, adult form names, favourite food, background, training
+talents, and how fast each need drains. It also sets flags for the special rules, such as `never_eats`
 for the Skeleton or `loves_rain` for the Slime. The top of the file lists every
 key.
 

@@ -74,9 +74,11 @@ Sometimes the pet asks for attention when it doesn't really need anything
 well-disciplined pet refuses food less often and is more likely to evolve into
 a better form. Missing real calls counts as a care mistake.
 
-### Training and stats (L)
+### ~~Training and stats (L)~~ ✅ Done
 Add RPG stats (Strength, Speed, Magic) that rise through training mini-games.
 This sets up battles (see Section 5) and makes the RPG-monster theme matter.
+
+*Done: Play opens a menu with three drills: Lift (timing), Dash (reaction) and Spell (memory). Each species has a talent in `species.txt`. Until battles exist, Strength makes effort cheaper, Speed makes the pet walk faster and Magic speeds healing. Two achievements reward training. Stats aren't kept in the graveyard yet.*
 
 ### Coins and a shop (M)
 Earn coins from mini-games, or slowly over time while the pet is happy. Spend

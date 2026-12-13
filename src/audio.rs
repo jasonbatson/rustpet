@@ -78,10 +78,20 @@ pub enum Sfx {
     Thunder,
     /// Menus and settings.
     Click,
+    /// Training: a dash's "GO!", a round won, and the spell runes' notes.
+    Go,
+    Hit,
+    Rune1,
+    Rune2,
+    Rune3,
+    Rune4,
 }
 
 impl Sfx {
-    const ALL: [Sfx; 19] = [
+    /// The spell drill's runes' notes, in order.
+    pub const RUNES: [Sfx; 4] = [Sfx::Rune1, Sfx::Rune2, Sfx::Rune3, Sfx::Rune4];
+
+    const ALL: [Sfx; 25] = [
         Sfx::Tap,
         Sfx::Hatch,
         Sfx::Eat,
@@ -101,6 +111,12 @@ impl Sfx {
         Sfx::Die,
         Sfx::Thunder,
         Sfx::Click,
+        Sfx::Go,
+        Sfx::Hit,
+        Sfx::Rune1,
+        Sfx::Rune2,
+        Sfx::Rune3,
+        Sfx::Rune4,
     ];
 
     fn notes(self) -> Vec<Note> {
@@ -163,6 +179,12 @@ impl Sfx {
             }
             Sfx::Thunder => vec![blip(0.0, 0.3, 400.0, 80.0, Noise, 0.3), blip(0.05, 1.8, 120.0, 40.0, Noise, 0.45)],
             Sfx::Click => vec![blip(0.0, 0.03, 1000.0, 1000.0, thin, 0.1)],
+            Sfx::Go => vec![blip(0.0, 0.18, hz("C6"), hz("C6"), sq, 0.15)],
+            Sfx::Hit => arpeggio(0.0, 0.06, &["E5", "A5", "E6"], thin, 0.2),
+            Sfx::Rune1 => vec![blip(0.0, 0.25, hz("C5"), hz("C5"), Triangle, 0.3)],
+            Sfx::Rune2 => vec![blip(0.0, 0.25, hz("E5"), hz("E5"), Triangle, 0.3)],
+            Sfx::Rune3 => vec![blip(0.0, 0.25, hz("G5"), hz("G5"), Triangle, 0.3)],
+            Sfx::Rune4 => vec![blip(0.0, 0.25, hz("C6"), hz("C6"), Triangle, 0.3)],
         }
     }
 }

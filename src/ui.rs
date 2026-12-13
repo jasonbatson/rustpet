@@ -6,6 +6,7 @@ use crate::journal::Journal;
 use crate::pet::{Pet, Phase, Reaction, Stage};
 use crate::scene::need;
 use crate::scenery;
+use crate::training::{Beat, Drill, Stat, ROUNDS};
 use crate::weather::{self, Season, Weather};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
@@ -33,7 +34,7 @@ pub const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
     ("MEDS", "ico_meds", KeyCode::Key4, KeyCode::M),
 ];
 
-/// Seconds the Feed menu stays open without a choice.
+/// Seconds a menu stays open without a choice.
 pub const MENU_TIME: f32 = 10.0;
 
 /// The icon row along the top of the play area: square buttons with their
@@ -150,6 +151,38 @@ impl Layout {
     }
 }
 
+/// A menu shown in place of the care buttons.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Menu {
+    /// From Feed: the foods, `Food::ALL`.
+    Food,
+    /// From Play: a plain game, then a drill for each of `Stat::ALL`.
+    Play,
+}
+
+impl Menu {
+    /// The care button that opens it, by index into `BUTTONS`.
+    pub fn button(self) -> usize {
+        match self {
+            Menu::Food => 0,
+            Menu::Play => 1,
+        }
+    }
+
+    /// What the message bar says while it waits for a choice.
+    pub fn prompt(self) -> &'static str {
+        match self {
+            Menu::Food => "PICK A FOOD",
+            Menu::Play => "PLAY, OR TRAIN A STAT",
+        }
+    }
+}
+
+/// What the Play menu's `i`th button does: a plain game (None) or a drill.
+pub fn play_choice(i: usize) -> Option<Stat> {
+    i.checked_sub(1).map(|k| Stat::ALL[k])
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Screen {
     Game,
@@ -223,10 +256,12 @@ pub struct Ui {
     pub now: u64,
     /// How far the game clock has run ahead of real time.
     pub clock_ahead: f64,
-    /// Whether the care buttons are showing the Feed menu's foods, and how
-    /// long until the menu closes by itself.
-    pub food_menu: bool,
+    /// The menu showing in place of the care buttons, if any, and how long
+    /// until it closes by itself.
+    pub menu: Option<Menu>,
     pub menu_t: f32,
+    /// The training drill being played, if any.
+    pub drill: Option<Drill>,
     /// The food being eaten in the `Ate` animation.
     pub eating: &'static str,
     /// Whether the pet was chubby last frame, to announce changes.
@@ -244,10 +279,39 @@ impl Ui {
         self.keys.then_some(self.page_cursor)
     }
 
-    /// Show the foods in place of the care buttons.
-    pub fn open_food_menu(&mut self) {
-        self.food_menu = true;
+    /// Show a menu in place of the care buttons.
+    pub fn open_menu(&mut self, menu: Menu) {
+        self.menu = Some(menu);
         self.menu_t = MENU_TIME;
+    }
+
+    /// Start a training drill.
+    pub fn start_drill(&mut self, stat: Stat) {
+        self.drill = Some(Drill::new(stat));
+        self.anim = None;
+        self.reveal();
+        self.audio.play(Sfx::Click);
+    }
+
+    /// Play the sound for something that happened in a drill, and show it on
+    /// the pet.
+    pub fn beat(&mut self, beat: Beat) {
+        let (x, y) = (self.pet_x, self.lay.ground_y() - 40.0);
+        match beat {
+            Beat::Go => self.audio.play(Sfx::Go),
+            Beat::Rune(r) => self.audio.play(Sfx::RUNES[r]),
+            Beat::Hit => {
+                self.audio.play(Sfx::Hit);
+                for i in 0..3 {
+                    self.spawn("sparkle", x - 10.0 + i as f32 * 8.0, y, gen_range(-6.0, 6.0), -16.0, 0.8);
+                }
+            }
+            Beat::Miss => {
+                self.audio.play(Sfx::Refuse);
+                self.spawn("sweat", x + 14.0, y + 4.0, 3.0, -4.0, 1.0);
+            }
+            Beat::Done => {}
+        }
     }
 
     pub fn say(&mut self, msg: impl Into<String>) {
@@ -278,6 +342,7 @@ impl Ui {
         match r {
             Reaction::Ate => self.audio.play(Sfx::Eat),
             Reaction::Played => self.audio.play(Sfx::Play),
+            Reaction::Trained => self.audio.play(Sfx::Grow),
             Reaction::Cleaned => self.audio.play(Sfx::Clean),
             Reaction::Cured => self.audio.play(Sfx::Cure),
             Reaction::Refused | Reaction::Nothing => self.audio.play(Sfx::Refuse),
@@ -286,13 +351,18 @@ impl Ui {
         let ground = self.lay.ground_y();
         let (x, y) = (self.pet_x, ground - 40.0);
         match r {
-            Reaction::Ate | Reaction::Played | Reaction::Cleaned | Reaction::Cured | Reaction::Refused => {
+            Reaction::Ate
+            | Reaction::Played
+            | Reaction::Trained
+            | Reaction::Cleaned
+            | Reaction::Cured
+            | Reaction::Refused => {
                 self.anim = Some((r, 0.0));
             }
             _ => {}
         }
         match r {
-            Reaction::Played | Reaction::Cured => {
+            Reaction::Played | Reaction::Trained | Reaction::Cured => {
                 for i in 0..4 {
                     self.spawn("heart", x - 10.0 + i as f32 * 6.0, y, gen_range(-6.0, 6.0), -14.0, 1.2 + i as f32 * 0.2);
                 }
@@ -328,6 +398,35 @@ pub fn cycle_volume(ui: &mut Ui, journal: &mut Journal) {
     ui.audio.set_volume(journal.volume);
     ui.say(journal.volume.describe());
     ui.audio.play(Sfx::Click);
+}
+
+/// Run the training drill for `dt` seconds, and when it's over, train the
+/// pet with its score.
+pub fn tick_drill(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, dt: f32) {
+    let Some(drill) = ui.drill.as_mut() else { return };
+    // Falling asleep (or worse) ends it; the event says why.
+    if pet.phase != Phase::Alive || pet.asleep {
+        ui.drill = None;
+        return;
+    }
+    let beat = drill.update(dt);
+    let (stat, score) = (drill.stat, drill.score());
+    if let Some(b) = beat {
+        ui.beat(b);
+    }
+    if let Some(hits) = score {
+        ui.drill = None;
+        let result = pet.train(stat, hits);
+        if result.1 == Reaction::Trained {
+            journal.counts.trained += 1;
+            journal.save();
+            if hits == ROUNDS {
+                ui.burst("sparkle", 12);
+            }
+        }
+        ui.react(result);
+        pet.save();
+    }
 }
 
 /// Change the selected row on the settings screen.
@@ -375,7 +474,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     ui.trophy_glow = (ui.trophy_glow - dt).max(0.0);
     ui.menu_t -= dt;
     if ui.menu_t <= 0.0 || pet.phase != Phase::Alive || pet.asleep {
-        ui.food_menu = false;
+        ui.menu = None;
     }
     ui.scene_glow = (ui.scene_glow - dt).max(0.0);
     ui.flash = (ui.flash - dt * 1.5).max(0.0);
@@ -405,7 +504,8 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     let stationary = alive && pet.info().stationary();
 
     // Mimics flip between showing themselves and hiding as a chest.
-    if stationary && !pet.asleep && ui.anim.is_none() {
+    let busy = ui.anim.is_some() || ui.drill.is_some();
+    if stationary && !pet.asleep && !busy {
         ui.disguise_t -= dt;
         if ui.disguise_t <= 0.0 {
             if ui.disguised {
@@ -422,7 +522,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     // Idle wandering.
     if stationary {
         ui.pet_x = VW / 2.0;
-    } else if alive && !pet.asleep && ui.anim.is_none() {
+    } else if alive && !pet.asleep && !busy {
         // Stay in the play area when the window shrinks.
         let (lo, hi) = ui.lay.roam();
         ui.target_x = ui.target_x.clamp(lo, hi);
@@ -434,7 +534,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         } else {
             let dir = (ui.target_x - ui.pet_x).signum();
             ui.face_left = dir < 0.0;
-            let speed = if pet.stage() == Stage::Elder { 6.0 } else { 14.0 };
+            let speed = if pet.stage() == Stage::Elder { 6.0 } else { 14.0 } * pet.stats.stride();
             ui.pet_x += dir * speed * dt;
         }
     } else if pet.phase != Phase::Alive {

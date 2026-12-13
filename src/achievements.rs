@@ -5,6 +5,7 @@
 
 use crate::journal::Journal;
 use crate::pet::{Pet, Phase, Species, DeathCause, Stage};
+use crate::training::MAX_STAT;
 use serde::{Deserialize, Serialize};
 
 /// Game-time seconds without a care mistake for "Spotless Day".
@@ -19,6 +20,8 @@ pub struct Counts {
     pub cured: u32,
     /// Poop and messes cleaned up.
     pub cleaned: u32,
+    /// Training drills finished.
+    pub trained: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -37,10 +40,12 @@ pub enum Achievement {
     Elder,
     GoodInnings,
     Veteran,
+    Trainer,
+    Champion,
 }
 
 impl Achievement {
-    pub const ALL: [Achievement; 14] = [
+    pub const ALL: [Achievement; 16] = [
         Achievement::FirstSteps,
         Achievement::Shiny,
         Achievement::Dragon,
@@ -55,6 +60,8 @@ impl Achievement {
         Achievement::Elder,
         Achievement::GoodInnings,
         Achievement::Veteran,
+        Achievement::Trainer,
+        Achievement::Champion,
     ];
 
     pub fn name(self) -> &'static str {
@@ -73,6 +80,8 @@ impl Achievement {
             Achievement::Elder => "Wise Elder",
             Achievement::GoodInnings => "Full Life",
             Achievement::Veteran => "Veteran",
+            Achievement::Trainer => "Personal Trainer",
+            Achievement::Champion => "Champion",
         }
     }
 
@@ -93,6 +102,8 @@ impl Achievement {
             Achievement::Elder => "Have a pet grow old",
             Achievement::GoodInnings => "A pet dies of old age",
             Achievement::Veteran => "Raise 10 pets",
+            Achievement::Trainer => "Finish 50 training drills",
+            Achievement::Champion => "Train a stat to 100",
         }
     }
 
@@ -118,6 +129,8 @@ impl Achievement {
             }
             Achievement::GoodInnings => j.graves.iter().any(|g| g.cause == Some(DeathCause::OldAge)),
             Achievement::Veteran => j.graves.len() >= 10,
+            Achievement::Trainer => c.trained >= 50,
+            Achievement::Champion => pet.phase != Phase::Egg && pet.stats.best() >= MAX_STAT,
         }
     }
 }
@@ -180,6 +193,18 @@ mod tests {
         assert!(j.award(&p).is_empty());
         j.counts.cleaned = 100;
         assert_eq!(j.award(&p), vec![Achievement::Sweeper]);
+    }
+
+    #[test]
+    fn training_unlocks() {
+        let mut j = Journal::default();
+        let mut p = Pet::new_egg();
+        j.counts.trained = 50;
+        assert_eq!(j.award(&p), vec![Achievement::Trainer]);
+        p.stats.magic = MAX_STAT;
+        assert!(j.award(&p).is_empty(), "an egg's stats don't count");
+        p.phase = Phase::Alive;
+        assert_eq!(j.award(&p), vec![Achievement::Champion]);
     }
 
     #[test]

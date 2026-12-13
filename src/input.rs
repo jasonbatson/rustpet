@@ -10,6 +10,7 @@ use crate::journal::Journal;
 use crate::pet::{Food, Pet, Phase, Reaction, Species};
 use crate::scenery;
 use crate::screens;
+use crate::training::{Stat, RUNES};
 use crate::ui::*;
 use macroquad::prelude::*;
 
@@ -52,11 +53,15 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
     }
 
     let screen_before = ui.screen;
-    // Back closes the Feed menu before it leaves the game.
-    let close_menu = back && ui.screen == Screen::Game && ui.food_menu;
-    let quit = is_quit_requested() || (back && ui.screen == Screen::Game && !close_menu);
-    if close_menu {
-        ui.food_menu = false;
+    // Back closes a menu, or stops a drill, before it leaves the game.
+    let in_game = back && ui.screen == Screen::Game;
+    let close = in_game && (ui.menu.is_some() || ui.drill.is_some());
+    let quit = is_quit_requested() || (in_game && !close);
+    if close {
+        if ui.drill.take().is_some() {
+            ui.say("Training stopped.");
+        }
+        ui.menu = None;
         ui.audio.play(Sfx::Click);
     } else if back {
         ui.screen = Screen::Game;
@@ -108,6 +113,8 @@ fn shortcuts(ui: &mut Ui) {
 
 /// Reset the per-screen state after switching screens.
 fn opened(ui: &mut Ui) {
+    // Leaving the game abandons a drill.
+    ui.drill = None;
     // Journal screens start with the cursor on the back button, so Select
     // closes them straight away.
     ui.page_cursor = page_items(ui.screen);
@@ -124,6 +131,10 @@ fn opened(ui: &mut Ui) {
 
 /// The game screen: care buttons, the pet and the icon row.
 fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), clicked: bool, nav: Nav) {
+    if ui.drill.is_some() {
+        drill(ui, mouse, clicked, nav);
+        return;
+    }
     let n = Target::COUNT;
     if nav.down || nav.right {
         ui.cursor = (ui.cursor + 1) % n;
@@ -133,8 +144,8 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
     }
 
     let m: Vec2 = mouse.into();
-    // Number keys pick from the Feed menu when it's open; letter keys are
-    // always the care buttons.
+    // Number keys pick from a menu when one is open; letter keys are always
+    // the care buttons.
     let mut letter = false;
     let target = if nav.select {
         Some(Target::at(ui.cursor))
@@ -150,17 +161,21 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
         BUTTONS.iter().position(|b| is_key_pressed(b.3)).map(Target::Care)
     };
 
-    // With the Feed menu open, the care buttons are foods. Anything else,
+    // With a menu open, the care buttons are its choices. Anything else,
     // including a click on nothing, closes the menu.
-    if ui.food_menu && (clicked || target.is_some()) {
-        ui.food_menu = false;
+    if let Some(menu) = ui.menu.filter(|_| clicked || target.is_some()) {
+        ui.menu = None;
         match target {
             Some(Target::Care(i)) if !letter => {
-                eat(ui, pet, journal, Food::ALL[i]);
+                choose(ui, pet, journal, menu, i);
                 return;
             }
-            // F, or a click on nothing, only closes the menu.
-            Some(Target::Care(0)) | None => {
+            // The menu's own letter, or a click on nothing, only closes it.
+            None => {
+                ui.audio.play(Sfx::Click);
+                return;
+            }
+            Some(Target::Care(i)) if i == menu.button() => {
                 ui.audio.play(Sfx::Click);
                 return;
             }
@@ -203,39 +218,104 @@ fn icon(ui: &mut Ui, journal: &mut Journal, i: usize) {
     }
 }
 
-/// Feed (which opens the Feed menu), play, clean or medicine, by index into
+/// Feed or Play (which open their menus), clean or medicine, by index into
 /// `BUTTONS`.
 fn care(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
-    if i == 0 {
-        // Only offer food to a pet that's awake to eat it.
+    if i < 2 {
+        // Only offer food or games to a pet that's awake for them; otherwise
+        // the pet says why not.
+        let menu = if i == 0 { Menu::Food } else { Menu::Play };
         if pet.phase == Phase::Alive && !pet.asleep {
-            ui.open_food_menu();
-            ui.say(format!("What should {} eat?", pet.name));
+            ui.open_menu(menu);
+            ui.say(match menu {
+                Menu::Food => format!("What should {} eat?", pet.name),
+                Menu::Play => format!("What should {} do?", pet.name),
+            });
             ui.audio.play(Sfx::Click);
         } else {
-            ui.react(pet.feed(Food::Meat));
+            ui.react(if i == 0 { pet.feed(Food::Meat) } else { pet.play() });
         }
         return;
     }
     let mess = (pet.poops + pet.messes) as u32;
-    let result = match i {
-        1 => pet.play(),
-        2 => pet.clean(),
-        _ => pet.medicine(),
-    };
+    let result = if i == 2 { pet.clean() } else { pet.medicine() };
     let c = &mut journal.counts;
     match result.1 {
-        Reaction::Ate => c.fed += 1,
-        Reaction::Played => c.played += 1,
         Reaction::Cured => c.cured += 1,
         Reaction::Cleaned => c.cleaned += mess,
         _ => {}
     }
-    if matches!(result.1, Reaction::Ate | Reaction::Played | Reaction::Cured | Reaction::Cleaned) {
+    if matches!(result.1, Reaction::Cured | Reaction::Cleaned) {
         journal.save();
     }
     ui.react(result);
     pet.save();
+}
+
+/// The `i`th choice on a menu.
+fn choose(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, menu: Menu, i: usize) {
+    match (menu, play_choice(i)) {
+        (Menu::Food, _) => eat(ui, pet, journal, Food::ALL[i]),
+        (Menu::Play, None) => play(ui, pet, journal),
+        (Menu::Play, Some(stat)) => match pet.can_train() {
+            Ok(()) => {
+                ui.start_drill(stat);
+                // Spell runes are picked with the cursor on the care buttons.
+                if ui.cursor >= RUNES {
+                    ui.cursor = 0;
+                }
+            }
+            Err(e) => ui.react(e),
+        },
+    }
+}
+
+/// A plain game of Play.
+fn play(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal) {
+    let result = pet.play();
+    if result.1 == Reaction::Played {
+        journal.counts.played += 1;
+        journal.save();
+    }
+    ui.react(result);
+    pet.save();
+}
+
+/// Input during a training drill. Lift and Dash take any press: a tap on the
+/// play area or the button, Space, Enter or a number key. Spell takes a rune:
+/// a tap on one, its number key, or the cursor and Select.
+fn drill(ui: &mut Ui, mouse: (f32, f32), clicked: bool, nav: Nav) {
+    let Some(stat) = ui.drill.as_ref().map(|d| d.stat) else { return };
+    let m: Vec2 = mouse.into();
+    let number = BUTTONS.iter().position(|b| is_key_pressed(b.2));
+    let button = (0..BUTTONS.len()).find(|i| ui.lay.button_rect(*i).contains(m));
+    let on_icon = ICONS.iter().any(|(r, _)| r.contains(m));
+    let in_play = m.y >= PLAY_Y && m.y < PLAY_Y + ui.lay.play_h() && !on_icon;
+    let press = if stat == Stat::Magic {
+        if nav.down || nav.right {
+            ui.cursor = (ui.cursor + 1) % RUNES;
+        }
+        if nav.up || nav.left {
+            ui.cursor = (ui.cursor + RUNES - 1) % RUNES;
+        }
+        if number.is_some() {
+            Some(number)
+        } else if clicked {
+            button.map(Some)
+        } else if nav.select {
+            Some(Some(ui.cursor % RUNES))
+        } else {
+            None
+        }
+    } else {
+        let key = [KeyCode::Space, KeyCode::Enter, KeyCode::KpEnter].into_iter().any(is_key_pressed);
+        (key || number.is_some() || (clicked && (button.is_some() || in_play))).then_some(None)
+    };
+    if let Some(rune) = press {
+        if let Some(beat) = ui.drill.as_mut().and_then(|d| d.press(rune)) {
+            ui.beat(beat);
+        }
+    }
 }
 
 /// Feed the pet a food from the Feed menu.

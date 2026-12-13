@@ -16,6 +16,8 @@
 #   hunger, boredom, dirt, tire
 #             How fast each need drains (1 = normal).
 #   regen     How fast Health comes back (1 = normal).
+#   talent    Stats it trains half as fast again: any of strength, speed,
+#             magic.
 #   disguise  Stays in one spot and sometimes hides as this sprite.
 #   scene     Background unlocked by hatching it: a built-in scenery kind
 #             (meadow cave swamp mine war_camp crypt inferno grove bridge
@@ -43,6 +45,7 @@ names    Snik Grib Nogg Zit Skabb Wort
 forms    Goblin Chieftain | Gremlin | Goblin Shaman
 treat    BUGS food_bugs
 boredom  1.4
+talent   speed
 scene    cave Goblin Cave | Cave
 
 @Slime
@@ -55,6 +58,7 @@ treat    JELLY food_jelly
 hunger   0.9
 dirt     0.5
 tire     0.9
+talent   magic
 scene    swamp Slime Swamp | Swamp
 flags    loves_rain
 
@@ -69,6 +73,7 @@ hunger   1.1
 boredom  0.8
 dirt     1.1
 tire     1.4
+talent   speed
 scene    mine Kobold Mine | Mine
 flags    feels_cold
 
@@ -84,6 +89,7 @@ boredom  0.9
 dirt     1.2
 tire     0.8
 regen    1.3
+talent   strength
 scene    war_camp Orc War Camp | War camp
 
 @Skeleton
@@ -94,6 +100,7 @@ names    Rattle Bonz Clack Femur Skully Tibby
 forms    Skeleton Knight | Ghoul | Dancing Bones
 treat    MILK food_milk
 dirt     2.0
+talent   speed
 scene    crypt Skeleton Crypt | Crypt
 flags    never_eats
 
@@ -105,6 +112,7 @@ names    Pyx Nib Smudge Cinder Fizz Tik
 forms    Imp Lord | Wretch | Jester Imp
 treat    CHILI food_chili
 boredom  1.2
+talent   magic
 scene    inferno Imp Inferno | Inferno
 flags    pranks
 
@@ -116,6 +124,7 @@ names    Spore Morel Puff Truffle Chanty Shroom
 forms    Myconid Sage | Blight Cap | Puffball
 treat    MOSS food_moss
 hunger   0.8
+talent   magic
 scene    grove Mushroom Grove | Grove
 flags    night_growth
 
@@ -130,6 +139,7 @@ hunger   1.3
 boredom  0.8
 dirt     1.3
 regen    2.0
+talent   strength
 scene    bridge Troll Bridge | Bridge
 
 @Mimic
@@ -143,6 +153,7 @@ hunger   0.7
 boredom  1.2
 tire     0.7
 disguise mimic_closed
+talent   strength
 scene    vault Treasure Vault | Vault
 
 @Dragon
@@ -155,5 +166,6 @@ treat    GEM food_gem
 hunger   1.6
 boredom  1.3
 regen    1.5
+talent   strength speed magic
 scene    peak Dragon's Peak | Peak
 flags    never_sick
