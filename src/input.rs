@@ -7,7 +7,7 @@
 use crate::achievements;
 use crate::audio::Sfx;
 use crate::journal::Journal;
-use crate::pet::{Pet, Phase, Reaction, Species};
+use crate::pet::{Food, Pet, Phase, Reaction, Species};
 use crate::scenery;
 use crate::screens;
 use crate::ui::*;
@@ -52,8 +52,13 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
     }
 
     let screen_before = ui.screen;
-    let quit = is_quit_requested() || (back && ui.screen == Screen::Game);
-    if back {
+    // Back closes the Feed menu before it leaves the game.
+    let close_menu = back && ui.screen == Screen::Game && ui.food_menu;
+    let quit = is_quit_requested() || (back && ui.screen == Screen::Game && !close_menu);
+    if close_menu {
+        ui.food_menu = false;
+        ui.audio.play(Sfx::Click);
+    } else if back {
         ui.screen = Screen::Game;
     } else {
         shortcuts(ui);
@@ -128,6 +133,9 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
     }
 
     let m: Vec2 = mouse.into();
+    // Number keys pick from the Feed menu when it's open; letter keys are
+    // always the care buttons.
+    let mut letter = false;
     let target = if nav.select {
         Some(Target::at(ui.cursor))
     } else if clicked {
@@ -135,12 +143,30 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
         let care = (0..BUTTONS.len()).find(|i| ui.lay.button_rect(*i).contains(m)).map(Target::Care);
         let at_pet = ui.lay.pet_rect(ui.pet_x).contains(m).then_some(Target::Pet);
         icon.or(care).or(at_pet)
+    } else if let Some(i) = BUTTONS.iter().position(|b| is_key_pressed(b.2)) {
+        Some(Target::Care(i))
     } else {
-        BUTTONS
-            .iter()
-            .position(|b| is_key_pressed(b.2) || is_key_pressed(b.3))
-            .map(Target::Care)
+        letter = true;
+        BUTTONS.iter().position(|b| is_key_pressed(b.3)).map(Target::Care)
     };
+
+    // With the Feed menu open, the care buttons are foods. Anything else,
+    // including a click on nothing, closes the menu.
+    if ui.food_menu && (clicked || target.is_some()) {
+        ui.food_menu = false;
+        match target {
+            Some(Target::Care(i)) if !letter => {
+                eat(ui, pet, journal, Food::ALL[i]);
+                return;
+            }
+            // F, or a click on nothing, only closes the menu.
+            Some(Target::Care(0)) | None => {
+                ui.audio.play(Sfx::Click);
+                return;
+            }
+            _ => {}
+        }
+    }
 
     match target {
         Some(Target::Icon(i)) => icon(ui, journal, i),
@@ -177,11 +203,22 @@ fn icon(ui: &mut Ui, journal: &mut Journal, i: usize) {
     }
 }
 
-/// Feed, play, clean or medicine, by index into `BUTTONS`.
+/// Feed (which opens the Feed menu), play, clean or medicine, by index into
+/// `BUTTONS`.
 fn care(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
+    if i == 0 {
+        // Only offer food to a pet that's awake to eat it.
+        if pet.phase == Phase::Alive && !pet.asleep {
+            ui.open_food_menu();
+            ui.say(format!("What should {} eat?", pet.name));
+            ui.audio.play(Sfx::Click);
+        } else {
+            ui.react(pet.feed(Food::Meat));
+        }
+        return;
+    }
     let mess = (pet.poops + pet.messes) as u32;
     let result = match i {
-        0 => pet.feed(),
         1 => pet.play(),
         2 => pet.clean(),
         _ => pet.medicine(),
@@ -195,6 +232,18 @@ fn care(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
         _ => {}
     }
     if matches!(result.1, Reaction::Ate | Reaction::Played | Reaction::Cured | Reaction::Cleaned) {
+        journal.save();
+    }
+    ui.react(result);
+    pet.save();
+}
+
+/// Feed the pet a food from the Feed menu.
+fn eat(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, food: Food) {
+    let result = pet.feed(food);
+    if result.1 == Reaction::Ate {
+        ui.eating = food.sprite(pet.species);
+        journal.counts.fed += 1;
         journal.save();
     }
     ui.react(result);

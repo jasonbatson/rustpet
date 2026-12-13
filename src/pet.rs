@@ -29,6 +29,20 @@ const SHINY_ODDS: u32 = 50;
 const PLAYFUL_PLAYS: u32 = 8;
 /// Fraction of growing-up time spent neglected that leads to the neglected form.
 const NEGLECT_LIMIT: f64 = 0.2;
+/// Weight at which a pet counts as chubby: it tires faster, can get sick, and
+/// counts as neglected while growing up.
+pub const CHUBBY: f32 = 50.0;
+/// Weight burned per point of Food used up. Meat and favourite foods add just
+/// as much weight for each point of Food they give, so a pet on them stays the
+/// same weight; fruit adds less and sweets much more.
+const BURN_PER_FOOD: f32 = 0.1;
+/// Weight burned by each game of Play.
+const PLAY_BURN: f32 = 3.0;
+/// Sugar from sweets wears off at one sweet per this many seconds...
+const SUGAR_WEAR_OFF: f32 = 600.0;
+/// ...and eating a sweet with this much sugar still in the pet gives it a
+/// tummy ache (a third sweet in quick succession).
+const SUGAR_LIMIT: f32 = 2.0;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Species {
@@ -70,6 +84,8 @@ pub struct SpeciesInfo {
     pub never_sick: bool,
     /// Stays in one spot instead of wandering.
     pub stationary: bool,
+    /// Favourite food: the button label and its sprite in `sprites.txt`.
+    pub treat: (&'static str, &'static str),
 }
 
 const BASE: SpeciesInfo = SpeciesInfo {
@@ -89,6 +105,7 @@ const BASE: SpeciesInfo = SpeciesInfo {
     night_growth: false,
     never_sick: false,
     stationary: false,
+    treat: ("TREAT", "meat"),
 };
 
 impl Species {
@@ -115,6 +132,7 @@ impl Species {
                 names: &["Snik", "Grib", "Nogg", "Zit", "Skabb", "Wort"],
                 forms: ["Goblin Chieftain", "Gremlin", "Goblin Shaman"],
                 boredom: 1.4,
+                treat: ("BUGS", "food_bugs"),
                 ..BASE
             },
             Species::Slime => &SpeciesInfo {
@@ -127,6 +145,7 @@ impl Species {
                 hunger: 0.9,
                 dirt: 0.5,
                 tire: 0.9,
+                treat: ("JELLY", "food_jelly"),
                 ..BASE
             },
             Species::Kobold => &SpeciesInfo {
@@ -140,6 +159,7 @@ impl Species {
                 boredom: 0.8,
                 dirt: 1.1,
                 tire: 1.4,
+                treat: ("EGG", "food_egg"),
                 ..BASE
             },
             Species::Orc => &SpeciesInfo {
@@ -154,6 +174,7 @@ impl Species {
                 dirt: 1.2,
                 tire: 0.8,
                 regen: 1.3,
+                treat: ("ROAST", "food_roast"),
                 ..BASE
             },
             Species::Skeleton => &SpeciesInfo {
@@ -165,6 +186,7 @@ impl Species {
                 forms: ["Skeleton Knight", "Ghoul", "Dancing Bones"],
                 dirt: 2.0,
                 eats: false,
+                treat: ("MILK", "food_milk"),
                 ..BASE
             },
             Species::Imp => &SpeciesInfo {
@@ -176,6 +198,7 @@ impl Species {
                 forms: ["Imp Lord", "Wretch", "Jester Imp"],
                 boredom: 1.2,
                 pranks: true,
+                treat: ("CHILI", "food_chili"),
                 ..BASE
             },
             Species::Myconid => &SpeciesInfo {
@@ -187,6 +210,7 @@ impl Species {
                 forms: ["Myconid Sage", "Blight Cap", "Puffball"],
                 hunger: 0.8,
                 night_growth: true,
+                treat: ("MOSS", "food_moss"),
                 ..BASE
             },
             Species::Troll => &SpeciesInfo {
@@ -200,6 +224,7 @@ impl Species {
                 boredom: 0.8,
                 dirt: 1.3,
                 regen: 2.0,
+                treat: ("ROCK", "food_rock"),
                 ..BASE
             },
             Species::Mimic => &SpeciesInfo {
@@ -213,6 +238,7 @@ impl Species {
                 boredom: 1.2,
                 tire: 0.7,
                 stationary: true,
+                treat: ("COIN", "food_coin"),
                 ..BASE
             },
             Species::Dragon => &SpeciesInfo {
@@ -226,6 +252,7 @@ impl Species {
                 boredom: 1.3,
                 regen: 1.5,
                 never_sick: true,
+                treat: ("GEM", "food_gem"),
                 ..BASE
             },
         }
@@ -373,6 +400,61 @@ impl Trait {
     }
 }
 
+/// What the pet can be fed, from the Feed menu.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Food {
+    /// Lots of Food.
+    Meat,
+    /// Less Food, but a little Health and hardly any weight.
+    Fruit,
+    /// Lots of Fun but little Food, and fattening. Too many in a row give a
+    /// tummy ache.
+    Sweets,
+    /// The species' favourite, `SpeciesInfo::treat`.
+    Treat,
+}
+
+/// What a food does: points of Food, Fun, Health and weight.
+struct Nutrition {
+    food: f32,
+    fun: f32,
+    health: f32,
+    weight: f32,
+}
+
+impl Food {
+    pub const ALL: [Food; 4] = [Food::Meat, Food::Fruit, Food::Sweets, Food::Treat];
+
+    /// Button label.
+    pub fn label(self, species: Species) -> &'static str {
+        match self {
+            Food::Meat => "MEAT",
+            Food::Fruit => "FRUIT",
+            Food::Sweets => "SWEET",
+            Food::Treat => species.info().treat.0,
+        }
+    }
+
+    /// Sprite for the button and for the food being eaten.
+    pub fn sprite(self, species: Species) -> &'static str {
+        match self {
+            Food::Meat => "meat",
+            Food::Fruit => "food_fruit",
+            Food::Sweets => "food_sweets",
+            Food::Treat => species.info().treat.1,
+        }
+    }
+
+    fn nutrition(self) -> Nutrition {
+        match self {
+            Food::Meat => Nutrition { food: 35.0, fun: 3.0, health: 0.0, weight: 3.5 },
+            Food::Fruit => Nutrition { food: 20.0, fun: 2.0, health: 5.0, weight: 1.0 },
+            Food::Sweets => Nutrition { food: 10.0, fun: 20.0, health: 0.0, weight: 6.0 },
+            Food::Treat => Nutrition { food: 25.0, fun: 12.0, health: 0.0, weight: 2.5 },
+        }
+    }
+}
+
 /// Things that happened during a tick, for the UI to announce.
 #[derive(Debug, PartialEq)]
 pub enum Event {
@@ -438,6 +520,10 @@ pub struct Pet {
     pub messes: u8,
     /// Seconds until the next poop, if one is on the way.
     pub poop_in: Option<f32>,
+    /// Extra weight from eating, 0 (lean) to 100. See `CHUBBY`.
+    pub weight: f32,
+    /// Sweets eaten recently, wearing off over time. See `SUGAR_LIMIT`.
+    pub sugar: f32,
     pub asleep: bool,
     /// Whether it's currently night-time. Set from the clock before each
     /// tick rather than saved.
@@ -571,6 +657,13 @@ fn bump(v: &mut f32, by: f32) {
     *v = (*v + by).clamp(0.0, 100.0);
 }
 
+/// "BUGS" -> "Bugs".
+fn capitalise(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let mut c = lower.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 impl Pet {
     pub fn new_egg() -> Pet {
         Pet {
@@ -597,6 +690,8 @@ impl Pet {
             poops: 0,
             messes: 0,
             poop_in: None,
+            weight: 0.0,
+            sugar: 0.0,
             asleep: false,
             night: false,
             season: Season::Spring,
@@ -680,6 +775,10 @@ impl Pet {
         self.personality == Some(t)
     }
 
+    pub fn chubby(&self) -> bool {
+        self.weight >= CHUBBY
+    }
+
     /// Choose the adult form from how the pet was raised.
     fn choose_form(&self) -> Form {
         if self.neglect / self.growth.max(1.0) > NEGLECT_LIMIT {
@@ -704,6 +803,7 @@ impl Pet {
                 || self.happy < 25.0
                 || self.hygiene < 25.0
                 || self.sick
+                || self.chubby()
                 || self.poops + self.messes >= 2;
             if neglected {
                 self.neglect += dt as f64;
@@ -738,6 +838,9 @@ impl Pet {
         if elder {
             tire_mul *= 1.5;
             boredom_mul *= 0.8;
+        }
+        if self.chubby() {
+            tire_mul *= 1.3;
         }
 
         // Season and weather. A sheltered pet feels only half of each effect.
@@ -776,7 +879,10 @@ impl Pet {
         // Rates are "points per second"; 100 / N empties a full bar in N seconds.
         let sleepy = if self.asleep { 0.4 } else { 1.0 };
         if sp.eats {
-            self.hunger -= dt * 100.0 / 4800.0 * hunger_mul * sleepy;
+            // Using up Food burns off weight.
+            let used = (dt * 100.0 / 4800.0 * hunger_mul * sleepy).min(self.hunger);
+            self.hunger -= used;
+            self.weight = (self.weight - used * BURN_PER_FOOD).max(0.0);
         } else {
             self.hunger = 100.0;
         }
@@ -792,6 +898,8 @@ impl Pet {
         if self.has(Trait::Neat) {
             self.happy -= dt * mess * 100.0 / 1800.0 * decay;
         }
+
+        self.sugar = (self.sugar - dt * pace / SUGAR_WEAR_OFF).max(0.0);
 
         if let Some(t) = self.poop_in.as_mut() {
             *t -= dt * pace;
@@ -811,7 +919,7 @@ impl Pet {
         // Neglect can make the pet sick.
         if !self.sick
             && !sp.never_sick
-            && (self.hygiene < 25.0 || self.poops + self.messes >= 3 || self.hunger <= 0.0)
+            && (self.hygiene < 25.0 || self.poops + self.messes >= 3 || self.hunger <= 0.0 || self.chubby())
             && gen_range(0.0, 1.0) < dt * pace / 240.0
         {
             self.sick = true;
@@ -908,23 +1016,49 @@ impl Pet {
         }
     }
 
-    pub fn feed(&mut self) -> (String, Reaction) {
+    /// Feed the pet. Returns what it said and how it reacted.
+    pub fn feed(&mut self, food: Food) -> (String, Reaction) {
         if let Err(e) = self.awake_check() {
             return e;
         }
+        let treat = self.info().treat.0;
         if !self.info().eats {
-            return ("No stomach! Bones don't eat.".into(), Reaction::Refused);
+            // Skeletons don't eat, but a drink of milk is good for the bones.
+            if food != Food::Treat {
+                return (format!("No stomach! Bones only like {}.", treat.to_lowercase()), Reaction::Refused);
+            }
+            bump(&mut self.happy, 15.0);
+            bump(&mut self.health, 5.0);
+            return ("Calcium! Strong bones!".into(), Reaction::Ate);
         }
-        if self.hunger > 90.0 {
+        // There's always room for dessert.
+        if self.hunger > 90.0 && food != Food::Sweets {
             return (format!("{} is full!", self.name), Reaction::Refused);
         }
+        let n = food.nutrition();
         let glutton = self.has(Trait::Glutton);
-        bump(&mut self.hunger, if glutton { 40.0 } else { 30.0 });
-        bump(&mut self.happy, if glutton { 6.0 } else { 3.0 });
+        bump(&mut self.hunger, n.food + if glutton { 10.0 } else { 0.0 });
+        bump(&mut self.happy, n.fun + if glutton { 3.0 } else { 0.0 });
+        bump(&mut self.health, n.health);
+        bump(&mut self.weight, n.weight + if glutton { 1.0 } else { 0.0 });
         if self.poop_in.is_none() {
             self.poop_in = Some(gen_range(90.0, 240.0));
         }
-        ("Nom nom nom!".into(), Reaction::Ate)
+        let msg = match food {
+            Food::Sweets => {
+                let ache = self.sugar >= SUGAR_LIMIT && !self.info().never_sick;
+                self.sugar += 1.0;
+                if ache && !self.sick {
+                    self.sick = true;
+                    return ("Too many sweets! Tummy ache...".into(), Reaction::Ate);
+                }
+                if self.sugar >= SUGAR_LIMIT { "Sugar rush! That's enough sweets." } else { "Yum, sweets!" }.into()
+            }
+            Food::Treat => format!("{}! {}'s favourite!", capitalise(treat), self.name),
+            Food::Fruit => "Crunch! Healthy.".into(),
+            Food::Meat => "Nom nom nom!".into(),
+        };
+        (msg, Reaction::Ate)
     }
 
     pub fn play(&mut self) -> (String, Reaction) {
@@ -945,6 +1079,7 @@ impl Pet {
             bump(&mut self.hunger, -5.0);
         }
         bump(&mut self.hygiene, -5.0);
+        bump(&mut self.weight, -PLAY_BURN);
         if self.form.is_none() {
             self.plays += 1;
         }
@@ -1005,7 +1140,7 @@ mod tests {
             if s % 300 == 0 {
                 p.asleep = false;
                 p.energy = 100.0;
-                p.feed();
+                p.feed(Food::Meat);
                 p.clean();
                 p.medicine();
                 p.happy = 80.0;
@@ -1170,7 +1305,7 @@ mod tests {
         p.poops = 2;
         assert_eq!(p.medicine().1, Reaction::Cured);
         assert_eq!(p.clean().1, Reaction::Cleaned);
-        assert_eq!(p.feed().1, Reaction::Nothing);
+        assert_eq!(p.feed(Food::Meat).1, Reaction::Nothing);
     }
 
     #[test]
@@ -1271,7 +1406,7 @@ mod tests {
     #[test]
     fn skeleton_never_eats() {
         let mut p = as_species(Species::Skeleton);
-        assert_eq!(p.feed().1, Reaction::Refused);
+        assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
         let mut ev = Vec::new();
         for _ in 0..3600 {
             p.tick(1.0, &mut ev);
@@ -1343,8 +1478,8 @@ mod tests {
         let mut p = as_species(Species::Goblin);
         p.personality = Some(Trait::Glutton);
         p.hunger = 50.0;
-        p.feed();
-        assert_eq!(p.hunger, 90.0);
+        p.feed(Food::Meat);
+        assert_eq!(p.hunger, 95.0);
 
         let mut p = as_species(Species::Goblin);
         p.personality = Some(Trait::Playful);
@@ -1357,6 +1492,127 @@ mod tests {
     fn full_pet_refuses_food() {
         let mut p = as_species(Species::Goblin);
         p.hunger = 95.0;
-        assert_eq!(p.feed().1, Reaction::Refused);
+        assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
+    }
+
+    #[test]
+    fn foods_differ() {
+        let fed = |food| {
+            let mut p = as_species(Species::Goblin);
+            p.hunger = 40.0;
+            p.happy = 40.0;
+            p.health = 50.0;
+            assert_eq!(p.feed(food).1, Reaction::Ate);
+            p
+        };
+        let (meat, fruit, sweets, treat) = (fed(Food::Meat), fed(Food::Fruit), fed(Food::Sweets), fed(Food::Treat));
+        assert!(meat.hunger > treat.hunger && treat.hunger > fruit.hunger && fruit.hunger > sweets.hunger);
+        assert!(sweets.happy > treat.happy && treat.happy > meat.happy);
+        assert!(fruit.health > meat.health);
+        assert!(sweets.weight > meat.weight && meat.weight > fruit.weight);
+    }
+
+    #[test]
+    fn always_room_for_dessert() {
+        let mut p = as_species(Species::Goblin);
+        p.hunger = 95.0;
+        assert_eq!(p.feed(Food::Fruit).1, Reaction::Refused);
+        assert_eq!(p.feed(Food::Sweets).1, Reaction::Ate);
+    }
+
+    #[test]
+    fn too_many_sweets_give_a_tummy_ache() {
+        let mut p = as_species(Species::Goblin);
+        p.feed(Food::Sweets);
+        p.feed(Food::Sweets);
+        assert!(!p.sick);
+        p.feed(Food::Sweets);
+        assert!(p.sick, "third sweet in a row");
+
+        // Spaced out, they're fine.
+        let mut p = as_species(Species::Goblin);
+        let mut ev = Vec::new();
+        for _ in 0..5 {
+            p.feed(Food::Sweets);
+            p.tick(SUGAR_WEAR_OFF, &mut ev);
+            p.asleep = false;
+            p.clean();
+        }
+        assert!(!p.sick);
+
+        // Dragons never get sick, even from sweets.
+        let mut d = as_species(Species::Dragon);
+        for _ in 0..4 {
+            d.feed(Food::Sweets);
+        }
+        assert!(!d.sick);
+    }
+
+    #[test]
+    fn skeletons_only_drink_milk() {
+        let mut p = as_species(Species::Skeleton);
+        p.happy = 50.0;
+        assert_eq!(p.feed(Food::Meat).1, Reaction::Refused);
+        assert_eq!(p.feed(Food::Treat).1, Reaction::Ate);
+        assert_eq!(p.happy, 65.0);
+        assert_eq!(p.weight, 0.0);
+        assert_eq!(p.poop_in, None);
+    }
+
+    #[test]
+    fn weight_burns_off_as_food_is_used() {
+        let mut p = as_species(Species::Goblin);
+        p.weight = CHUBBY + 1.0;
+        assert!(p.chubby());
+        let mut ev = Vec::new();
+        for _ in 0..600 {
+            p.tick(1.0, &mut ev);
+        }
+        assert!(p.weight < CHUBBY + 1.0);
+        p.energy = 100.0;
+        p.asleep = false;
+        p.sick = false; // likely, from being chubby
+        let before = p.weight;
+        p.play();
+        assert_eq!(p.weight, before - PLAY_BURN);
+    }
+
+    #[test]
+    fn meals_keep_weight_steady_but_sweets_fatten() {
+        // A few hours of meals whenever there's room, plus a sweet every
+        // `sweets` seconds if given.
+        let diet = |food, sweets: Option<u32>| {
+            let mut p = as_species(Species::Goblin);
+            let mut ev = Vec::new();
+            for s in 1..=(4 * 3600) {
+                p.tick(1.0, &mut ev);
+                p.asleep = false;
+                p.sick = false;
+                p.clean();
+                p.happy = 80.0;
+                if s % 60 == 0 && p.hunger < 60.0 {
+                    p.feed(food);
+                }
+                if sweets.is_some_and(|n| s % n == 0) {
+                    p.feed(Food::Sweets);
+                }
+            }
+            assert_eq!(p.phase, Phase::Alive);
+            p
+        };
+        for food in [Food::Meat, Food::Fruit, Food::Treat] {
+            let p = diet(food, None);
+            assert!(p.weight < 10.0, "{food:?}: {}", p.weight);
+        }
+        let p = diet(Food::Meat, Some(600));
+        assert!(p.chubby(), "a sweet every 10 minutes: {}", p.weight);
+    }
+
+    #[test]
+    fn every_species_has_a_treat() {
+        for s in Species::ALL {
+            let (label, sprite) = s.info().treat;
+            assert!(label != "TREAT" && sprite.starts_with("food_"), "{s:?}");
+        }
     }
 }

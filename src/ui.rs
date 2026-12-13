@@ -30,6 +30,9 @@ pub const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
     ("MEDS", "ico_meds", KeyCode::Key4, KeyCode::M),
 ];
 
+/// Seconds the Feed menu stays open without a choice.
+pub const MENU_TIME: f32 = 10.0;
+
 /// The icon row along the top of the play area: square buttons with their
 /// 7x7 sprites drawn at 2x, big enough to tap on a phone.
 pub const ICON_SIZE: f32 = 18.0;
@@ -212,6 +215,14 @@ pub struct Ui {
     pub now: u64,
     /// How far the game clock has run ahead of real time.
     pub clock_ahead: f64,
+    /// Whether the care buttons are showing the Feed menu's foods, and how
+    /// long until the menu closes by itself.
+    pub food_menu: bool,
+    pub menu_t: f32,
+    /// The food being eaten in the `Ate` animation.
+    pub eating: &'static str,
+    /// Whether the pet was chubby last frame, to announce changes.
+    pub chubby: Option<bool>,
 }
 
 impl Ui {
@@ -223,6 +234,12 @@ impl Ui {
     /// The keyboard cursor on a journal screen, if showing.
     pub fn page_focus(&self) -> Option<usize> {
         self.keys.then_some(self.page_cursor)
+    }
+
+    /// Show the foods in place of the care buttons.
+    pub fn open_food_menu(&mut self) {
+        self.food_menu = true;
+        self.menu_t = MENU_TIME;
     }
 
     pub fn say(&mut self, msg: impl Into<String>) {
@@ -348,6 +365,10 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     ui.msg_t -= dt;
     ui.book_glow = (ui.book_glow - dt).max(0.0);
     ui.trophy_glow = (ui.trophy_glow - dt).max(0.0);
+    ui.menu_t -= dt;
+    if ui.menu_t <= 0.0 || pet.phase != Phase::Alive || pet.asleep {
+        ui.food_menu = false;
+    }
     ui.scene_glow = (ui.scene_glow - dt).max(0.0);
     ui.flash = (ui.flash - dt * 1.5).max(0.0);
     ui.egg_shake = (ui.egg_shake - dt).max(0.0);

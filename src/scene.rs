@@ -214,7 +214,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 if bites < 4 {
                     let s = if bites < 2 { 2.0 } else { 1.0 };
                     let fx = cx + if ui.face_left { -size / 2.0 - 8.0 * s } else { size / 2.0 };
-                    art.draw(v, "meat", &["common"], fx, ground - 8.0 * s - 2.0, s, DrawOpts::default());
+                    art.draw(v, ui.eating, &["common"], fx, ground - 8.0 * s - 2.0, s, DrawOpts::default());
                 }
             }
 
@@ -335,12 +335,24 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         text(v, &label, x + 2.0, y + 3.0, col);
     }
 
+    // Weight badge, in the top right corner under the icon row.
+    if pet.phase == Phase::Alive && pet.chubby() {
+        let label = "CHUBBY";
+        let w = art::text_width(label) + 4.0;
+        let (x, y) = (SETTINGS_RECT.right() - w, SETTINGS_RECT.bottom() + 2.0);
+        v.rect(x, y, w, 11.0, hex("0d0d14"));
+        v.rect(x + 1.0, y + 1.0, w - 2.0, 9.0, hex("1d1d2b"));
+        text(v, label, x + 2.0, y + 3.0, hex("ffa0d0"));
+    }
+
     // Frame around the play area.
     v.rect(lay.x0, PLAY_Y - 1.0, v.w(), 1.0, hex("0d0d14"));
     v.rect(lay.x0, PLAY_Y + lay.play_h(), v.w(), 1.0, hex("0d0d14"));
 
     // ------------------------------------------------------------ message
-    let msg = if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
+    let msg = if ui.food_menu && ui.msg_t <= 0.0 {
+        "PICK A FOOD".to_string()
+    } else if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
         "PRESS ANY BUTTON FOR A NEW EGG".to_string()
     } else if ui.msg_t > 0.0 {
         ui.msg.to_uppercase()
@@ -362,13 +374,26 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     text_centered(v, &msg, VW / 2.0, lay.msg_y(), white);
 
     // ------------------------------------------------------------ buttons
-    for (i, (label, icon, _, _)) in BUTTONS.iter().enumerate() {
+    // The Feed menu shows the foods in place of the care buttons, on warmer
+    // colours.
+    for (i, &(label, icon, _, _)) in BUTTONS.iter().enumerate() {
+        let (label, icon) = if ui.food_menu {
+            let food = pet::Food::ALL[i];
+            (food.label(pet.species), food.sprite(pet.species))
+        } else {
+            (label, icon)
+        };
+        let (face, lit, edge) = if ui.food_menu {
+            (hex("4a3a33"), hex("66504a"), hex("3a2a25"))
+        } else {
+            (hex("33334a"), hex("4a4a66"), hex("25253a"))
+        };
         let r = lay.button_rect(i);
         let focused = ui.focused(Target::Care(i));
         let hover = r.contains(mouse.into()) || focused;
         v.rect(r.x, r.y, r.w, r.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
-        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { hex("4a4a66") } else { hex("33334a") });
-        v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("25253a"));
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, if hover { lit } else { face });
+        v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, edge);
         art.draw(v, icon, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
         text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if hover { white } else { hex("c0c0d0") });
         text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));

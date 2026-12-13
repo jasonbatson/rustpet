@@ -108,7 +108,8 @@ recover health 30% faster.
 
 ### Skeleton
 A rattling pile of bones with glowing red eyes. Skeletons **never need food**:
-the Food meter is switched off, Feed does nothing, and there's no poop. They do
+the Food meter is switched off, they turn down every food except a glass of
+**milk** (good for the bones: Fun and a little Health), and there's no poop. They do
 get dusty **twice** as fast, so keep the Clean button handy.
 *Forms: Skeleton Knight (helmet and shield) · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie)*
 *Names: Rattle, Bonz, Clack, Femur, Skully, Tibby*
@@ -195,7 +196,7 @@ down.
 ### 3. Take care of it
 | Key       | Button | Effect                                                                 |
 |-----------|--------|------------------------------------------------------------------------|
-| 1 / F     | Feed   | +30 Food. Refused if it's already full. A poop follows a few minutes later |
+| 1 / F     | Feed   | Opens the food menu (see [Food](#food)). A poop follows a few minutes after eating |
 | 2 / P     | Play   | +25 Fun, costs some Energy, Food and Clean. Needs Energy and good health |
 | 3 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
 | 4 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
@@ -208,7 +209,7 @@ down.
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
 | V         |        | Cycle sound: sound and music on, music off, or everything off          |
-| Esc       |        | Close the open journal screen; otherwise save and quit                 |
+| Esc       |        | Close the food menu or the open journal screen; otherwise save and quit |
 
 **Mouse or touch only:** every button, icon and the pet can be clicked or
 tapped. Tap the bar along the bottom of a journal screen to go back; on the
@@ -222,6 +223,27 @@ highlight, so a stray key never feeds or pats by accident.
 
 The game saves every 15 seconds and whenever its window is minimised or loses
 focus, so closing it any way at all loses very little.
+
+### Food
+Feed swaps the four care buttons for four foods. Pick one with a tap, the
+1–4 keys or the highlight; F, Esc or a tap anywhere else closes the menu
+(it also closes by itself after 10 seconds).
+
+| Food      | Food | Fun | Also                                                     |
+|-----------|------|-----|----------------------------------------------------------|
+| Meat      | +35  | +3  |                                                          |
+| Fruit     | +20  | +2  | +5 Health, and slimming                                  |
+| Sweets    | +10  | +20 | Fattening. Accepted even when full. Three in quick succession give a tummy ache (sickness) |
+| Favourite | +25  | +12 | Each species has its own: Goblin bugs, Slime jelly, Kobold eggs, Orc roast, Skeleton milk, Imp chili, Myconid moss, Troll rocks, Mimic coins, Dragon gems |
+
+Pets refuse everything but sweets when Food is above 90%. Gluttons get +10
+Food and +3 Fun from every meal.
+
+**Weight.** Every food adds a little weight, and it burns off as Food is
+used up and with each game of Play. Meat and favourites burn off as fast as
+they go on, fruit is slimming, and sweets pile it on. A pet that gets too
+heavy shows a **CHUBBY** badge: it tires faster, can fall sick, and counts as
+neglected while it's growing up.
 
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
@@ -307,7 +329,8 @@ how it's treated. When it becomes an adult, it evolves into one of three
 forms:
 
 - **Neglected form** if it spent more than a fifth of its childhood with Food,
-  Fun or Clean in the red, sick, or next to two or more piles of poop or mess.
+  Fun or Clean in the red, sick, chubby, or next to two or more piles of poop
+  or mess.
 - Otherwise, the **playful form** if you played with it 8 or more times.
 - Otherwise, the **good form**.
 

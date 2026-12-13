@@ -47,7 +47,7 @@ the species temperament. Two Goblins would then behave differently.
 
 ## 2. Gameplay depth
 
-### Food variety (M)
+### ~~Food variety (M)~~ ✅ Done
 Replace the single Feed button with a small menu:
 - **Meat**: lots of Food
 - **Fruit**: less Food, a little Health
@@ -56,6 +56,8 @@ Replace the single Feed button with a small menu:
 - **Species favourites**: Trolls love rocks, Slimes love jelly
 
 Add a **Weight** stat so overfeeding has a cost, as in the original Tamagotchi.
+
+*Done: Feed opens a menu of meat, fruit, sweets and a favourite for each species, and too much weight makes a pet chubby. Sweets give a tummy ache rather than weight gain alone.*
 
 ### Mini-games for Play (M–L)
 Make Play an actual game instead of an instant boost:
@@ -134,11 +136,13 @@ pet becomes hungry, sick, or poops while the window is minimised.
 A tiny always-on-top window, or a tray icon that changes when the pet needs
 care. This fits the "pet in your pocket" idea well.
 
-### Background caretaker / offline rules (S)
+### ~~Background caretaker / offline rules (S)~~ ✅ Done
 Currently a pet can die while the game is closed. Possible options:
 - A gentler mode where offline time can't reduce Health below 10%
 - A **"Daycare"** button that pauses decay while you're away (perhaps at a coin
   cost)
+
+*Done differently: time away now runs at 1/40th pace, so a cared-for pet survives a night away. There is no Health floor or Daycare button.*
 
 ### ~~Difficulty / speed settings (S)~~ ✅ Done
 Relaxed (slow decay), Normal, and Hardcore (fast decay, deaths are permanent).
@@ -150,11 +154,13 @@ next to the pet data.
 
 *Done for sound, game speed and background; window scale and confirm-before-new-egg are not.*
 
-### Desktop integration (S)
+### ~~Desktop integration (S)~~ ✅ Done
 - An `install` Makefile target that copies the binary to `~/.local/bin`
 - A `.desktop` file and a pixel-art app icon (generated from the egg sprite) so
   RustPet appears in the KDE application launcher
 - An Arch `PKGBUILD`, to install with `makepkg -si`
+
+*Done for the `install` target (to `$(PREFIX)`), the `.desktop` file and the Baby Dragon icon; there is no `PKGBUILD` yet.*
 
 ### ~~Stats and history screen (S)~~ ✅ Done
 Show the current pet's age, times fed, care mistakes, and favourite food.
@@ -212,13 +218,17 @@ The game currently simulates time away one second at a time (up to 43,200
 steps). That's fine now, but a larger step such as 10 seconds would keep load
 times fast once the simulation gets more complex.
 
-### More tests (S)
+### ~~More tests (S)~~ ✅ Done
 Tests for evolution branches, the sleep/wake rules, sickness odds (with a fixed
 random seed), and save/load round-trips.
 
-### CI (S)
+*Done for evolution branches, sleep/wake, save round-trips and offline catch-up; sickness odds with a fixed seed are not tested.*
+
+### ~~CI (S)~~ ✅ Done
 A GitHub Actions workflow running `make test` and `cargo clippy` on each push.
 `make publish` could also upload the tarball as a release.
+
+*Done: GitHub Actions runs clippy, the tests and a release build, and also builds the Android APK. Builds are uploaded as workflow artifacts, not as releases.*
 
 ---
 

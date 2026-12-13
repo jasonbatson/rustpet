@@ -129,6 +129,10 @@ async fn main() {
         clock: None,
         now: pet::now_secs(),
         clock_ahead: 0.0,
+        food_menu: false,
+        menu_t: 0.0,
+        eating: "meat",
+        chubby: None,
     };
 
     let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed) {
@@ -258,6 +262,18 @@ async fn main() {
                 }
             }
         }
+
+        // Getting chubby, from food, or slimming down, from Food being used
+        // up or from play.
+        let chubby = pet.phase == Phase::Alive && pet.chubby();
+        if ui.chubby.is_some_and(|was| was != chubby) && pet.phase == Phase::Alive {
+            ui.say(if chubby {
+                format!("{} is getting chubby!", pet.name)
+            } else {
+                format!("{} slimmed down.", pet.name)
+            });
+        }
+        ui.chubby = Some(chubby);
 
         let new_species = !journal.species.contains(&pet.species);
         let new_form = pet.form.is_some_and(|f| !journal.has_form(pet.species, f));
