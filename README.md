@@ -365,3 +365,7 @@ To add a new monster: draw a 16×16 sprite, give it a palette and anchors, add
 three `!look` lines and a shiny palette, and add an entry to `Species` in
 `src/pet.rs`. A test checks that every look refers to sprites, palettes and
 anchors that exist.
+
+## License
+
+RustPet, including its sprites, is released under the [MIT License](LICENSE).

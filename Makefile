@@ -20,7 +20,7 @@ run:
 publish: test build
 	rm -rf $(DIST)/$(PKG)
 	mkdir -p $(DIST)/$(PKG)
-	cp $(BIN) README.md $(DIST)/$(PKG)/
+	cp $(BIN) README.md LICENSE $(DIST)/$(PKG)/
 	strip $(DIST)/$(PKG)/$(NAME)
 	tar -C $(DIST) -czf $(DIST)/$(PKG).tar.gz $(PKG)
 	rm -rf $(DIST)/$(PKG)
