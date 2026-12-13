@@ -358,7 +358,7 @@ mod tests {
         let goblin = &list[0];
         assert_eq!((goblin.id.as_str(), goblin.name.as_str(), goblin.sprite.as_str()), ("Goblin", "Goblin", "goblin"));
         assert_eq!(goblin.boredom, 1.4);
-        assert_eq!(goblin.forms[2], "Goblin Shaman");
+        assert_eq!(goblin.forms[2], "Goblin Rascal");
         let dragon = list.iter().find(|s| s.id == "Dragon").unwrap();
         assert_eq!(dragon.name, "Baby Dragon");
         assert!(dragon.never_sick && dragon.eats);

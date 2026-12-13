@@ -42,7 +42,7 @@ name     Goblin
 weight   21
 blurb    Gets bored fast
 names    Snik Grib Nogg Zit Skabb Wort
-forms    Goblin Chieftain | Gremlin | Goblin Shaman
+forms    Goblin Chieftain | Gremlin | Goblin Rascal
 treat    BUGS food_bugs
 boredom  1.4
 talent   speed
@@ -97,7 +97,7 @@ name     Skeleton
 weight   9
 blurb    Never eats, gets dusty
 names    Rattle Bonz Clack Femur Skully Tibby
-forms    Skeleton Knight | Ghoul | Dancing Bones
+forms    Death Knight | Ghoul | Dancing Bones
 treat    MILK food_milk
 dirt     2.0
 talent   speed
@@ -121,7 +121,7 @@ name     Myconid
 weight   7
 blurb    Grows faster in the dark
 names    Spore Morel Puff Truffle Chanty Shroom
-forms    Myconid Sage | Blight Cap | Puffball
+forms    Grandcap | Blight Cap | Puffball
 treat    MOSS food_moss
 hunger   0.8
 talent   magic

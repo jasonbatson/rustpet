@@ -704,9 +704,11 @@ FfF
 !acc beard neck 3 0
 !acc bowtie neck 2 0
 !acc staff side 1 13
+!acc stick side 1 13
 !acc shield hand 1 2
 !acc axe hand 3 7
 !acc club side 1 10
+!acc slingshot hand 2 6
 !acc coins side 3 3
 !acc eyepatch eye 0 0
 !acc cape back 7 0 behind
@@ -786,6 +788,22 @@ vVVv
 .op.
 .oo.
 
+@stick
+.oo.
+oPPo
+oPpo
+.oo.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.op.
+.oo.
+
 @shield
 oooooo
 oiIiio
@@ -821,6 +839,15 @@ oPPPo
 .oPo.
 .oPo.
 .ooo.
+
+@slingshot
+o...o
+oP.Po
+oP.Po
+.oPo.
+..P..
+..P..
+..o..
 
 @coins
 .okko...
@@ -881,7 +908,7 @@ rRRRRo........oRRRRr
 !pal goblin_playful s 4ab8a0 d 2a8070 l 90e0c8 c 6a3a8a C 4a2060
 !look goblin_good pal goblin_good acc cape,crown
 !look goblin_neglected pal goblin_neglected acc eyepatch flies
-!look goblin_playful pal goblin_playful acc staff,flowers
+!look goblin_playful pal goblin_playful acc slingshot
 
 !pal orc_neglected s 6a7050 d 4a503a l 8a9070 c 4a4038 C 2e2822
 !pal orc_playful s 9a8a4a d 6a5e30 l c0b070 e 1a1a1a c 7a2a2a C 4a1a1a
@@ -911,7 +938,8 @@ rRRRRo........oRRRRr
 !look kobold_playful pal kobold_playful acc jester
 
 !pal skeleton_neglected s a8b890 d 788866 l c8d8b0 e 60ff60
-!look skeleton_good acc knight_helm,shield
+!pal skeleton_good i 3a3a46 I 5e5e70 b 0e0e12 B 26262e
+!look skeleton_good pal skeleton_good acc knight_helm,shield
 !look skeleton_neglected pal skeleton_neglected flies
 !look skeleton_playful acc tophat,bowtie
 
@@ -924,7 +952,7 @@ rRRRRo........oRRRRr
 !pal myconid_good c 4a6ad0 C 2a3a90
 !pal myconid_neglected c 6a5a7a C 3e3450 s c0b8a0 d 9a9078
 !pal myconid_playful c f0c040 C b08820 a fff8d0
-!look myconid_good pal myconid_good acc beard,staff
+!look myconid_good pal myconid_good acc beard,stick
 !look myconid_neglected pal myconid_neglected flies
 !look myconid_playful pal myconid_playful spores
 

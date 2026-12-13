@@ -85,7 +85,7 @@ it (see [Growing up](#growing-up)).
 A scrawny green imp with huge pointed ears and a toothy grin, dressed in a
 ragged loincloth. Goblins need to play **40% more often** than other monsters;
 leave one alone and its Fun bar empties quickly.
-*Forms: Goblin Chieftain (crown and cape) · Gremlin (eyepatch, flies) · Goblin Shaman (staff, flower crown)*
+*Forms: Goblin Chieftain (crown and cape) · Gremlin (eyepatch, flies) · Goblin Rascal (teal, with a slingshot)*
 *Names: Snik, Grib, Nogg, Zit, Skabb, Wort*
 
 ### Slime
@@ -113,7 +113,7 @@ A rattling pile of bones with glowing red eyes. Skeletons **never need food**:
 the Food meter is switched off, they turn down every food except a glass of
 **milk** (good for the bones: Fun and a little Health), and there's no poop. They do
 get dusty **twice** as fast, so keep the Clean button handy.
-*Forms: Skeleton Knight (helmet and shield) · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie)*
+*Forms: Death Knight (helmet and shield) · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie)*
 *Names: Rattle, Bonz, Clack, Femur, Skully, Tibby*
 
 ### Imp
@@ -127,7 +127,7 @@ enjoys the chaos, though.
 ### Myconid
 A walking mushroom with a spotted red cap. Myconids eat a little less, and
 **grow up twice as fast at night**, releasing spores into the night air.
-*Forms: Myconid Sage (blue cap, beard and staff) · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores)*
+*Forms: Grandcap (blue cap, beard and walking stick) · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores)*
 *Names: Spore, Morel, Puff, Truffle, Chanty, Shroom*
 
 ### Troll
