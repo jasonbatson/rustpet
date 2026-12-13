@@ -22,9 +22,10 @@ fn look_key(s: Species, f: Form) -> String {
 /// Hint shown for an undiscovered form.
 fn form_hint(f: Form) -> &'static str {
     match f {
-        Form::Good => "raise it with care",
+        Form::Common => "raise it with care",
         Form::Neglected => "neglect it",
         Form::Playful => "play with it a lot",
+        Form::Good => "a mystery for now",
     }
 }
 
@@ -168,13 +169,13 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f3
         "SPECIES {}/{}  FORMS {}/{}",
         j.species.len(),
         Species::count(),
-        j.forms.len(),
-        Species::count() * 3
+        j.forms.iter().filter(|(_, f)| Form::ALL.contains(f)).count(),
+        Species::count() * Form::ALL.len()
     );
     text(v, &counts, VW - 4.0 - text_width(&counts), 3.0, dim);
 
     const FORM_X: [f32; 3] = [96.0, 117.0, 138.0];
-    for (label, x) in ["GOOD", "BAD", "PLAY"].iter().zip(FORM_X) {
+    for (label, x) in ["ADULT", "BAD", "PLAY"].iter().zip(FORM_X) {
         text(v, label, x + 8.0 - (text_width(label) / 2.0).round(), 17.0, dim);
     }
 

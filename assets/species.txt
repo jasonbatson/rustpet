@@ -5,13 +5,17 @@
 #
 #   name      Display name.                                        (required)
 #   sprite    Sprite, palette and anchor name in sprites.txt; looks for the
-#             adult forms are "<sprite>_good", "_neglected" and "_playful".
+#             adult forms are "<sprite>_common", "_neglected", "_playful" and
+#             "_good". A form with no look uses the plain sprite.
 #             Defaults to the id in lower case.
 #   weight    Relative chance of hatching. The built-in ones add up to 100.
 #                                                                  (required)
 #   blurb     One line for the bestiary.                           (required)
 #   names     Pet names to pick from, separated by spaces.         (required)
 #   forms     Adult form names: good | neglected | playful.        (required)
+#             The good form is reserved: no pet reaches it for now.
+#   common    Name of the plain adult form, for a pet raised without neglect
+#             or lots of play. Defaults to the species name.
 #   treat     Favourite food: button label, then its sprite.       (required)
 #   hunger, boredom, dirt, tire
 #             How fast each need drains (1 = normal).
@@ -43,6 +47,7 @@ weight   21
 blurb    Gets bored fast
 names    Snik Grib Nogg Zit Skabb Wort
 forms    Goblin Chieftain | Gremlin | Goblin Rascal
+common   Goblin Scrapper
 treat    BUGS food_bugs
 boredom  1.4
 talent   speed
@@ -54,6 +59,7 @@ weight   21
 blurb    Stays squeaky clean
 names    Gloop Blorb Jiggle Oozy Squish Plip
 forms    Royal Slime | Sludge | Bouncy Slime
+common   Blob
 treat    JELLY food_jelly
 hunger   0.9
 dirt     0.5
@@ -68,6 +74,7 @@ weight   14
 blurb    Hyper but tires out
 names    Yip Skree Kip Tazzle Rikket Mik
 forms    Dragonkin | Tunnel Rat | Kobold Trickster
+common   Kobold Miner
 treat    EGG food_egg
 hunger   1.1
 boredom  0.8
@@ -83,6 +90,7 @@ weight   9
 blurb    Tough but always hungry
 names    Grukk Mog Thrak Uzga Borg Durz
 forms    Orc Warlord | Orc Brute | Orc Berserker
+common   Orc Grunt
 treat    ROAST food_roast
 hunger   1.4
 boredom  0.9
@@ -98,6 +106,7 @@ weight   9
 blurb    Never eats, gets dusty
 names    Rattle Bonz Clack Femur Skully Tibby
 forms    Death Knight | Ghoul | Dancing Bones
+common   Bone Soldier
 treat    MILK food_milk
 dirt     2.0
 talent   speed
@@ -110,6 +119,7 @@ weight   9
 blurb    Knocks things over
 names    Pyx Nib Smudge Cinder Fizz Tik
 forms    Imp Lord | Wretch | Jester Imp
+common   Imp Minion
 treat    CHILI food_chili
 boredom  1.2
 talent   magic
@@ -122,6 +132,7 @@ weight   7
 blurb    Grows faster in the dark
 names    Spore Morel Puff Truffle Chanty Shroom
 forms    Grandcap | Blight Cap | Puffball
+common   Toadstool
 treat    MOSS food_moss
 hunger   0.8
 talent   magic
@@ -134,6 +145,7 @@ weight   6
 blurb    Heals fast, eats lots
 names    Bonk Ugg Moss Lunk Krag Gronk
 forms    Mountain Troll | Bog Troll | Forest Troll
+common   Hill Troll
 treat    ROCK food_rock
 hunger   1.3
 boredom  0.8
@@ -148,6 +160,7 @@ weight   3
 blurb    Pretends to be a chest
 names    Chompy Lid Hinge Loot Snapper Coffer
 forms    Treasure Mimic | Rusty Mimic | Gift Mimic
+common   Chest Mimic
 treat    COIN food_coin
 hunger   0.7
 boredom  1.2
@@ -162,6 +175,7 @@ weight   1
 blurb    Huge appetite, never sick
 names    Ember Scorch Azure Talon Vyrm Cinder
 forms    Gold Dragon | Shadow Dragon | Sky Dragon
+common   Wild Dragon
 treat    GEM food_gem
 hunger   1.6
 boredom  1.3

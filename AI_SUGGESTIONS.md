@@ -196,6 +196,10 @@ Use the trained RPG stats (Section 2) for:
   coins, at some risk of injury
 - **Local multiplayer**: share a pet file with a friend and battle each other's
   pets
+- **Ultimate forms**: the grand "good" forms (Goblin Chieftain, Death Knight,
+  Gold Dragon...) are kept back for this. No pet reaches them now: a pet raised
+  without neglect or lots of play becomes a plain adult instead. Unlock them
+  as the reward for winning battles, so they're the hardest forms to earn.
 
 ---
 

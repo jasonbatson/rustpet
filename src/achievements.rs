@@ -4,7 +4,7 @@
 //! and the current pet. Unlocking is idempotent and remembers when it happened.
 
 use crate::journal::Journal;
-use crate::pet::{Pet, Phase, Species, DeathCause, Stage};
+use crate::pet::{DeathCause, Form, Pet, Phase, Species, Stage};
 use crate::training::MAX_STAT;
 use serde::{Deserialize, Serialize};
 
@@ -115,7 +115,7 @@ impl Achievement {
             Achievement::Dragon => Species::find("Dragon").is_some_and(|d| j.species.contains(&d)),
             Achievement::TrollKeeper => j.forms.iter().any(|(s, _)| s.info().id == "Troll"),
             Achievement::ShapeShifter => {
-                Species::all().any(|s| j.forms.iter().filter(|(fs, _)| *fs == s).count() >= 3)
+                Species::all().any(|s| Form::ALL.iter().all(|f| j.has_form(s, *f)))
             }
             Achievement::MonsterMaster => j.species.len() >= Species::count(),
             Achievement::Gourmet => c.fed >= 100,
@@ -158,7 +158,6 @@ impl Journal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pet::Form;
 
     fn alive(species: Species) -> Pet {
         let mut p = Pet::new_egg();

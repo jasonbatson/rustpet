@@ -75,16 +75,20 @@ impl Stage {
 /// The adult form a pet evolves into, decided by how it was raised.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Form {
-    /// Well cared for.
+    /// Reserved: no pet grows into it for now. It will become the ultimate
+    /// unlock once battles exist. Pets that reached it before keep it.
     Good,
     /// Left hungry, dirty, sick or sad too often.
     Neglected,
     /// Played with a lot.
     Playful,
+    /// Raised without neglect or lots of play: the plain adult.
+    Common,
 }
 
 impl Form {
-    pub const ALL: [Form; 3] = [Form::Good, Form::Neglected, Form::Playful];
+    /// The forms a growing pet can reach, in bestiary order. Leaves out `Good`.
+    pub const ALL: [Form; 3] = [Form::Common, Form::Neglected, Form::Playful];
 
     fn index(self) -> usize {
         self as usize
@@ -96,6 +100,7 @@ impl Form {
             Form::Good => "good",
             Form::Neglected => "neglected",
             Form::Playful => "playful",
+            Form::Common => "common",
         }
     }
 }
@@ -555,7 +560,7 @@ impl Pet {
         } else if self.plays >= PLAYFUL_PLAYS {
             Form::Playful
         } else {
-            Form::Good
+            Form::Common
         }
     }
 
@@ -964,10 +969,18 @@ mod tests {
     }
 
     #[test]
-    fn good_care_gives_good_form() {
+    fn plain_care_gives_common_form() {
         let mut p = as_species(Species::named("Goblin"));
         raise(&mut p, ADULT_GROWTH as u32 + 1, None);
-        assert_eq!(p.form, Some(Form::Good));
+        assert_eq!(p.form, Some(Form::Common));
+        assert_eq!(p.title(), "Goblin Scrapper");
+        assert_eq!(p.look_key().as_deref(), Some("goblin_common"));
+    }
+
+    #[test]
+    fn good_form_is_kept_from_old_saves() {
+        let mut p = as_species(Species::named("Goblin"));
+        p.form = Some(Form::Good);
         assert_eq!(p.title(), "Goblin Chieftain");
         assert_eq!(p.look_key().as_deref(), Some("goblin_good"));
     }

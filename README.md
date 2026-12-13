@@ -79,33 +79,35 @@ drop. A few have special rules of their own.
 The talent is the stat a species trains fastest (see [Training](#training)).
 
 Each monster can grow into one of three adult forms depending on how you raise
-it (see [Growing up](#growing-up)).
+it (see [Growing up](#growing-up)): a plain adult that keeps its teen look, a
+neglected form or a playful form. A fourth, grander form is reserved: no pet
+reaches it yet, and it will become the ultimate unlock once battles exist.
 
 ### Goblin
 A scrawny green imp with huge pointed ears and a toothy grin, dressed in a
 ragged loincloth. Goblins need to play **40% more often** than other monsters;
 leave one alone and its Fun bar empties quickly.
-*Forms: Goblin Chieftain (crown and cape) · Gremlin (eyepatch, flies) · Goblin Rascal (teal, with a slingshot)*
+*Forms: Goblin Scrapper · Gremlin (eyepatch, flies) · Goblin Rascal (teal, with a slingshot) · reserved: Goblin Chieftain (crown and cape)*
 *Names: Snik, Grib, Nogg, Zit, Skabb, Wort*
 
 ### Slime
 A wobbly blue blob with a cheerful face. Slimes get dirty at **half** the normal
 rate and eat and tire slightly slower, which makes them the easiest monster for
 a first pet.
-*Forms: Royal Slime (purple, crowned) · Sludge (murky brown) · Bouncy Slime (pink, flower crown)*
+*Forms: Blob · Sludge (murky brown) · Bouncy Slime (pink, flower crown) · reserved: Royal Slime (purple, crowned)*
 *Names: Gloop, Blorb, Jiggle, Oozy, Squish, Plip*
 
 ### Kobold
 A small red-orange lizard with horns, a long snout and a tail. Kobolds rarely
 get bored, but their Energy drains **40% faster**, so they need more naps.
-*Forms: Dragonkin (deep red, wings) · Tunnel Rat (dusty brown, eyepatch) · Kobold Trickster (golden, jester hat)*
+*Forms: Kobold Miner · Tunnel Rat (dusty brown, eyepatch) · Kobold Trickster (golden, jester hat) · reserved: Dragonkin (deep red, wings)*
 *Names: Yip, Skree, Kip, Tazzle, Rikket, Mik*
 
 ### Orc
 An olive-skinned brute with red eyes, tusks and a black topknot. Orcs get
 hungry **40% faster** and get dirty sooner, but they have plenty of stamina and
 recover health 30% faster.
-*Forms: Orc Warlord (cape and axe) · Orc Brute (eyepatch, flies) · Orc Berserker (horned helm and axe)*
+*Forms: Orc Grunt · Orc Brute (eyepatch, flies) · Orc Berserker (horned helm and axe) · reserved: Orc Warlord (cape and axe)*
 *Names: Grukk, Mog, Thrak, Uzga, Borg, Durz*
 
 ### Skeleton
@@ -113,7 +115,7 @@ A rattling pile of bones with glowing red eyes. Skeletons **never need food**:
 the Food meter is switched off, they turn down every food except a glass of
 **milk** (good for the bones: Fun and a little Health), and there's no poop. They do
 get dusty **twice** as fast, so keep the Clean button handy.
-*Forms: Death Knight (helmet and shield) · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie)*
+*Forms: Bone Soldier · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie) · reserved: Death Knight (helmet and shield)*
 *Names: Rattle, Bonz, Clack, Femur, Skully, Tibby*
 
 ### Imp
@@ -121,34 +123,34 @@ A little red devil with horns, bat wings and a forked tail. Imps get bored a bit
 faster, and every few minutes one will **knock something over**. The broken
 pottery makes the pet dirty like poop does, until you Clean it up. The imp
 enjoys the chaos, though.
-*Forms: Imp Lord (crown and cape) · Wretch (grey, flies) · Jester Imp (jester hat)*
+*Forms: Imp Minion · Wretch (grey, flies) · Jester Imp (jester hat) · reserved: Imp Lord (crown and cape)*
 *Names: Pyx, Nib, Smudge, Cinder, Fizz, Tik*
 
 ### Myconid
 A walking mushroom with a spotted red cap. Myconids eat a little less, and
 **grow up twice as fast at night**, releasing spores into the night air.
-*Forms: Grandcap (blue cap, beard and walking stick) · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores)*
+*Forms: Toadstool · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores) · reserved: Grandcap (blue cap, beard and walking stick)*
 *Names: Spore, Morel, Puff, Truffle, Chanty, Shroom*
 
 ### Troll
 A hulking blue-grey creature with mossy hair and a huge nose. Trolls eat a lot
 and get filthy fast, but they heal at **twice** the normal rate, so they can
 shrug off the occasional mistake.
-*Forms: Mountain Troll (stone grey, club) · Bog Troll (swampy, flies) · Forest Troll (leafy green, flower crown)*
+*Forms: Hill Troll · Bog Troll (swampy, flies) · Forest Troll (leafy green, flower crown) · reserved: Mountain Troll (stone grey, club)*
 *Names: Bonk, Ugg, Moss, Lunk, Krag, Gronk*
 
 ### Mimic
 A treasure chest with a mouthful of teeth. Mimics stay in one spot and
 **every so often disguise themselves** as an ordinary chest. Clicking or caring
 for one makes it drop the act. They eat and tire slowly but get bored easily.
-*Forms: Treasure Mimic (gold trim, pile of coins) · Rusty Mimic (rotten wood, flies) · Gift Mimic (wrapped like a present)*
+*Forms: Chest Mimic · Rusty Mimic (rotten wood, flies) · Gift Mimic (wrapped like a present) · reserved: Treasure Mimic (gold trim, pile of coins)*
 *Names: Chompy, Lid, Hinge, Loot, Snapper, Coffer*
 
 ### Baby Dragon
 The legendary hatch: a purple dragon with stubby wings. Dragons **never get
 sick**, and heal 50% faster, but they're hungry and bored far more often than
 anything else.
-*Forms: Gold Dragon (golden, crowned) · Shadow Dragon (black with red eyes, bat wings) · Sky Dragon (pale blue, feathered wings)*
+*Forms: Wild Dragon · Shadow Dragon (black with red eyes, bat wings) · Sky Dragon (pale blue, feathered wings) · reserved: Gold Dragon (golden, crowned)*
 *Names: Ember, Scorch, Azure, Talon, Vyrm, Cinder*
 
 ### Shiny monsters
@@ -371,7 +373,11 @@ forms:
   Fun or Clean in the red, sick, chubby, or next to two or more piles of poop
   or mess.
 - Otherwise, the **playful form** if you played with it 8 or more times.
-- Otherwise, the **good form**.
+- Otherwise, the **plain adult form**, such as Goblin Scrapper. It keeps its
+  teen look.
+
+The grander forms (Goblin Chieftain, Death Knight and so on) are reserved for
+a later update. A pet that reached one in an earlier version keeps it.
 
 The screen flashes, sparkles fly, and your pet takes its new name and look.
 
@@ -402,7 +408,7 @@ journal. It's kept across every pet you raise.
 
 **Bestiary** (book icon, or **B**) lists every species (ten, plus any added
 by [mods](#adding-a-monster-without-recompiling)) and their three adult
-forms. Monsters you haven't hatched, and forms you haven't reached, show as dark
+forms: ADULT, BAD and PLAY. Monsters you haven't hatched, and forms you haven't reached, show as dark
 silhouettes. Hover over one for a hint on how to unlock it ("raise it with
 care", "neglect it", "play with it a lot"). A gold star marks species you've
 seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/10
@@ -473,7 +479,8 @@ The monsters are plain text, in two files compiled into the binary:
 ### Species
 
 `assets/species.txt` gives every species its name, hatch chance, bestiary
-blurb, pet names, adult form names, favourite food, background, training
+blurb, pet names, adult form names (`forms`, plus `common` for the plain
+adult), favourite food, background, training
 talents, and how fast each need drains. It also sets flags for the special rules, such as `never_eats`
 for the Skeleton or `loves_rain` for the Slime. The top of the file lists every
 key.
@@ -503,8 +510,9 @@ built-in files:
 - `mods/species.txt` adds species to the end of the bestiary. A species with
   the same id as a built-in one (such as `@Goblin`) replaces it.
 
-For a new monster, draw a 16×16 sprite with a palette and anchors, add three
-`!look` lines (`<sprite>_good`, `_neglected`, `_playful`) and a
+For a new monster, draw a 16×16 sprite with a palette and anchors, add
+`!look` lines (`<sprite>_neglected`, `_playful` and the reserved `_good`; a
+plain adult with no `_common` look uses the base sprite) and a
 `<sprite>_shiny` palette. Then give it an entry in `mods/species.txt`. Its
 `scene` can reuse any built-in background.
 

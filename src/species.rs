@@ -40,8 +40,8 @@ pub struct SpeciesInfo {
     pub weight: u32,
     pub blurb: String,
     pub names: Vec<String>,
-    /// Adult form names, indexed by `Form`.
-    pub forms: [String; 3],
+    /// Adult form names, indexed by `Form`: good, neglected, playful, common.
+    pub forms: [String; 4],
     // Stat decay multipliers (1.0 = normal).
     pub hunger: f32,
     pub boredom: f32,
@@ -88,6 +88,10 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
                 return Err(format!("line {line}: @{} has no {key}", info.id));
             }
         }
+        let mut info = info;
+        if info.forms[3].is_empty() {
+            info.forms[3] = info.name.clone();
+        }
         if out.iter().any(|s| s.id == info.id) {
             return Err(format!("line {line}: @{} is defined twice", info.id));
         }
@@ -130,8 +134,11 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
             }
             "forms" => {
                 let parts: Vec<String> = value.split('|').map(|s| s.trim().to_string()).collect();
-                info.forms = parts.try_into().map_err(|_| err("expected three names split by |"))?;
+                let [good, neglected, playful]: [String; 3] =
+                    parts.try_into().map_err(|_| err("expected three names split by |"))?;
+                [info.forms[0], info.forms[1], info.forms[2]] = [good, neglected, playful];
             }
+            "common" => info.forms[3] = value.to_string(),
             "treat" => {
                 let mut it = value.split_whitespace();
                 match (it.next(), it.next(), it.next()) {
@@ -359,6 +366,7 @@ mod tests {
         assert_eq!((goblin.id.as_str(), goblin.name.as_str(), goblin.sprite.as_str()), ("Goblin", "Goblin", "goblin"));
         assert_eq!(goblin.boredom, 1.4);
         assert_eq!(goblin.forms[2], "Goblin Rascal");
+        assert_eq!(goblin.forms[3], "Goblin Scrapper");
         let dragon = list.iter().find(|s| s.id == "Dragon").unwrap();
         assert_eq!(dragon.name, "Baby Dragon");
         assert!(dragon.never_sick && dragon.eats);
@@ -410,6 +418,9 @@ mod tests {
         assert_eq!((w.id.as_str(), w.sprite.as_str(), w.weight), ("Wyvern", "dragon", 5));
         assert!(w.pranks && w.loves_rain && !w.feels_cold && w.eats);
         assert!(w.scene.is_none());
+        assert_eq!(w.forms[3], "Wyvern", "the plain adult defaults to the species name");
+        let named = parse(&format!("{WYVERN}common Sky Wyvern\n")).unwrap();
+        assert_eq!(named[0].forms[3], "Sky Wyvern");
     }
 
     #[test]

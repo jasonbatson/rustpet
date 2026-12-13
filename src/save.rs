@@ -237,8 +237,8 @@ mod tests {
         let mut pet = parse(old.as_bytes()).unwrap();
         let mut ev = Vec::new();
         pet.tick(1.0, &mut ev);
-        assert_eq!(pet.form, Some(crate::pet::Form::Good));
-        assert_eq!(pet.title(), "Orc Warlord");
+        assert_eq!(pet.form, Some(crate::pet::Form::Common));
+        assert_eq!(pet.title(), "Orc Grunt");
     }
 
     #[test]
