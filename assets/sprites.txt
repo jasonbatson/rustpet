@@ -998,3 +998,613 @@ rRRRRo........oRRRRr
 !pal myconid_shiny c 40c0b0 C 208a80
 !pal mimic_shiny s 4ad0d0 d 2a9898 l 90f0f0 a ffffff
 !pal dragon_shiny s 50d070 d 2a9a48 l a0f0b0
+
+# ================================================================ mastery forms
+# An adult that trains a stat to 60 evolves again. Each mastery form has its
+# own body sprite, named like its look: "<sprite>_strength", "_speed", "_magic".
+
+!pal goblin_strength s c86a3a d 8a4422 l e89a68 c 5a5a66 C 3a3a44
+!pal goblin_speed s 4a9a3a d 2e6a22 l 80c060 h 3e5a46 H 6a8a6e
+!pal goblin_magic s 7ac050 d 4a9030 l b0e080
+!look goblin_strength pal goblin_strength body goblin_strength
+!look goblin_speed pal goblin_speed body goblin_speed
+!look goblin_magic pal goblin_magic body goblin_magic
+
+!pal slime_strength s 8a8a90 d 5e5e66 l b0b0b8 o 2a2a30 m 2a2a30
+!pal slime_speed s d0d8e4 d 8a94a8 l ffffff o 3a4050 m 3a4050
+!pal slime_magic s 40e0c8 d 20a090 l b0fff0 o 0a3a34 m 0a3a34
+!look slime_strength pal slime_strength body slime_strength
+!look slime_speed pal slime_speed body slime_speed
+!look slime_magic pal slime_magic body slime_magic
+
+!pal kobold_magic c 6a3a8a
+!look kobold_strength body kobold_strength
+!look kobold_speed body kobold_speed
+!look kobold_magic pal kobold_magic body kobold_magic
+
+!pal orc_strength s 5a6a4a d 3a4630 l 7e8e68 c 4a4a52 C 2e2e36
+!pal orc_magic c 2a4a8a C 1a2e5e e 40c0ff
+!look orc_strength pal orc_strength body orc_strength
+!look orc_speed body orc_speed
+!look orc_magic pal orc_magic body orc_magic
+
+!pal skeleton_strength s c8c0a8 d 948c78 l e0d8c0
+!pal skeleton_magic e 40ffff s d8e8e0 r 4a1a6a R 7a3ab0
+!look skeleton_strength pal skeleton_strength body skeleton_strength
+!look skeleton_speed body skeleton_speed
+!look skeleton_magic pal skeleton_magic body skeleton_magic
+
+!pal imp_strength s 8a2a1a d 5a1a0e l b84a30 c 3a3a44 C 2a2a30
+!pal imp_speed s f08030 d b05818 l ffb070
+!pal imp_magic s 8a1e5a d 5a0e3a l c04080
+!look imp_strength pal imp_strength body imp_strength
+!look imp_speed pal imp_speed body imp_speed
+!look imp_magic pal imp_magic body imp_magic
+
+!pal myconid_strength c 8a8a90 C 5e5e66
+!pal myconid_speed c 40b0a0 C 207a70
+!pal myconid_magic c 9a5ad0 C 6a3a9a
+!look myconid_strength pal myconid_strength body myconid_strength
+!look myconid_speed pal myconid_speed body myconid_speed
+!look myconid_magic pal myconid_magic body myconid_magic
+
+!pal troll_strength s 7a6a5a d 54483a l a09080 a 3a3a3a
+!pal troll_speed s 4aa0b0 d 2e7080 l 88d0e0 a 2a5a8a
+!pal troll_magic s a8c8e0 d 7898b0 l d8ecf8 a 40e0ff
+!look troll_strength pal troll_strength body troll_strength
+!look troll_speed pal troll_speed body troll_speed
+!look troll_magic pal troll_magic body troll_magic
+
+!pal mimic_strength s 6a6a72 d 4a4a52 l 9a9aa4 a c6c6d2
+!pal mimic_speed s 8a5a2b d 5e3b1a l b07a40 a c6c6d2
+!pal mimic_magic s 6a2a7a d 401850 l 9a4ab0
+!look mimic_strength pal mimic_strength body mimic_strength
+!look mimic_speed pal mimic_speed body mimic_speed
+!look mimic_magic pal mimic_magic body mimic_magic
+
+!pal dragon_strength s c03030 d 801a1a l f07060 C c88a20
+!pal dragon_speed s e8d040 d b0a020 l fff0a0 C 8a94c8
+!pal dragon_magic s 2a3a8a d 1a2460 l 5a6ad0 v 1a2460 V 9ec3ff
+!look dragon_strength pal dragon_strength body dragon_strength
+!look dragon_speed pal dragon_speed body dragon_speed
+!look dragon_magic pal dragon_magic body dragon_magic
+
+@goblin_strength
+................
+.....oooooo.....
+....osssssso....
+oo.osllsssddo.oo
+osoosswssswdoodo
+.ossswesssweddo.
+..ossssssssddo..
+..ostmmmmmmtdo..
+.oiiooossoooiio.
+oiIIioccccoiIIio
+oiiiocccccCoiiio
+.ooocccccccCooo.
+..ocCcccccCCo...
+..ossoo..osso...
+..oiio...oiio...
+..oooo...oooo...
+
+@goblin_speed
+................
+......oooo......
+....oohhhhoo....
+...ohhHHhhhho...
+oo.ohhssssshho.o
+osoohswssswhhoso
+.oohssessesshoo.
+..ohhssmmsshhho.
+..ohhhhsshhhhhoo
+...ohhhhhhhhhhhr
+....ohhhhhhhhorR
+...ohhoohhohhorr
+..osso..ohho....
+.osso....osso...
+.ooo......osso..
+...........ooo..
+
+@goblin_magic
+....r.k.F...oyyo
+....rRkKFf..yeey
+....ooooooo..yy.
+oo.osssssssso.p.
+osoosswsswssoop.
+.osrswessweroop.
+..ossssssssdo.p.
+..osmtmmtmsdo.p.
+..ossysysysdo.p.
+.opPpPpPpPpPpoPo
+.oPpPpPpPpPpPsp.
+..offfFfffFffop.
+..oFfFfFfFfFfop.
+...osso..osso.p.
+...osso..osso.p.
+...oooo..oooo.o.
+
+@slime_strength
+................
+................
+.....o..oo......
+....olooslo.....
+...olsssslsoo...
+..olssssssssdo..
+.olsssssssssddo.
+.osswwssswwsddo.
+.osswessswesddo.
+.osssssdssssddo.
+.osssmmmmmmsddo.
+oossssssssssdddo
+olsssdssssdssddo
+osssssssssssdddo
+oddddddddddddddo
+oooooooooooooooo
+
+@slime_speed
+................
+................
+................
+................
+................
+................
+................
+........oooooo..
+......oollssssoo
+..o..olllsssssdo
+....olsswwsswwdo
+oo..olsswessweso
+....olssssssssdo
+..o.osssssmmssdo
+.....oddddddddo.
+......ooooooooo.
+
+@slime_magic
+.......k........
+......kKk.......
+.......k........
+......oo........
+.....olso.......
+....olsso....b..
+...olsssso..bBb.
+..olssssssdo.b..
+.olsswwsswwdo...
+.olsswesswedo...
+olssssskssssdo..
+olsssskKksssddo.
+olssssskssssddo.
+.osssmmmmmsddo..
+.odddddddddddo..
+..ooooooooooo...
+
+@kobold_strength
+.....oooooo.....
+....okkKKkko....
+...okkkkkkkkoK..
+...oooooooooo...
+...osslsswsooo..
+...ossslsesssso.
+...ossssssssssmo
+..oossssmtmtmto.
+.osso.ossdoooo..
+.oss.occcccco...
+..ooocccccccciio
+...oocccccccciIo
+...oosccccdoopo.
+....osddssso.po.
+....osso.osso...
+....ooo...ooo...
+
+@kobold_speed
+................
+..a......a......
+..aa....aa......
+...aoooooa......
+...oBBoBBso.....
+..osslsswsooo...
+..ossslsesssso..
+rr.osssssssssmo.
+rRroosssmtmtmto.
+.rRrossdoooo....
+..rocccccco.....
+....occcccsoo...
+ooooccccdo..oo..
+osssosddso......
+..ooso..osso....
+..........ooo...
+
+@kobold_magic
+..a.......a.....
+..aa.....aa.....
+...avvvvvva.....
+..ovVvvvvvvo....
+..ovsslsswso....
+.vvossslsessso..
+vVvossssssssssmo
+vVVvoosssmtmtmto
+.vVvvossdoooo...
+..vvovvvvvvo....
+...ovVvvvvvvo.k.
+...ovVvvvvvvookK
+...ovvvvvkvvvo.k
+...ovVvvvvvvvo..
+...ovvvvvvvvvo..
+...ooooooooooo..
+
+@orc_strength
+................
+.....oooooo.....
+....oiIIIiio....
+...oiIIIIiiio...
+...oiiiiiiiio...
+...ohhhhhhhho...
+...oiieiieiio...
+..ooiiiiiiiioo..
+.oiIiotmmmtoiIio
+oiIIiiiiiiiiiIIo
+oiiioccccccoiiio
+.oooocccccCCooo.
+...oiiiiiiiio...
+...oiiio.oiio...
+...oiiio.oiiio..
+...ooooo.ooooo..
+
+@orc_speed
+.......rr.......
+......rRr.......
+......oro.......
+....osssssso....
+...osllsssddo...
+..ossssssssddo..
+..osswwswwsddo..
+..osswesweddo...
+..ososssssdddo..
+...otmmmmmtdo...
+.i.ocCcccCcoo.i.
+oIoossoccosssoIo
+.ioosso.osssoi..
+...osso..osso...
+..osso....osso..
+..ooo......ooo..
+
+@orc_magic
+.....k.k.k......
+.....kkkkk......
+....oyyyyyyo....
+...oyyyyyyyyo...
+...oyeyyyyeyo...
+...oyyyoyyyyo..k
+..osossssssddokK
+..osotmmmmmtdoyk
+.osocccccccccoy.
+.oocCccccccccco.
+..ocCcccccccccy.
+..occcccccccccy.
+..occccccccccoy.
+..ocCcccccccccy.
+..occcccccccccy.
+..ooooooooooooy.
+
+@skeleton_strength
+y..............y
+yz...oooooo...zy
+.yzoosllssoozy..
+..ooslsssssdo...
+...osswwswwsdo..
+...osswesweddo..
+...osssoosssdo..
+..oosmtmtmtmdoo.
+.osooooooooooso.
+osso.osssso.osso
+osso.oo.oo..osso
+.oo..osssso..oo.
+.....oo.ooo.....
+....oosssoo.....
+...ossooooso....
+...ooo...ooo....
+
+@skeleton_speed
+......rrrr......
+.....rrrrrr.....
+...rrrrrrrrrrrr.
+.....oooooo...rQ
+....osllsssso..Q
+...oslsssssddo..
+...osswwswwsdo..
+...osswesweddo..
+....osmtmtmdo...
+.....oooooo.....
+....oo.ss.ooo...
+.ossoossoosoiiiI
+...o.ooddoo.....
+.....oossoo.....
+....osso.osso...
+...ooo.....ooo..
+
+@skeleton_magic
+.....kok.ko.....
+.....kkkkkk.....
+....ovvvvvvo....
+...ovooooooVo...
+..ovosllsssovo..
+..ovoBBssBBovo..
+..ovossssssovo..
+..ovosmtmtmovo..
+..ovvooooooVvo..
+..ovVvvvvvvVvo..
+.ovVvvvvvvvvVvob
+.ovVvvvvvvvvvvbB
+.ovvvvvvvvvvvvob
+..ovvvvvvvvvvo..
+...ovvVvvvVvo...
+....oooooooo....
+
+@imp_strength
+.a............a.
+.aa..........aa.
+..aa.oooooo.aa..
+...aossssssao...
+..oosswwswwsoo..
+.osssswesweddso.
+osssssssssssddso
+osssmtmtmtmsddso
+ossosssssssoddso
+osoossssssssoodo
+oddossssssdooddo
+oddo.ocCcCCo.odo
+.oo..ossssdo..o.
+....osssooddo...
+...osssso.osso..
+...ooooo..oooo..
+
+@imp_speed
+................
+vv..a......a..vv
+vVv.aa....aa.vVv
+vVVv.oooooo.vVVv
+vVVVossssssoVVVv
+.vVVosswwswwoVv.
+..vvoswesswedo..
+....osssmsssdo..
+.....ossssddo...
+......osssdo....
+.......osdo.....
+......osso.c....
+......oso.cCc...
+.......o...c....
+................
+................
+
+@imp_magic
+.a............a.
+.aa..........aa.
+..avvvvvvvvvva..
+..ovVvvvvvvvvo..
+.ovVooooooooVvo.
+.ovoshssssshovo.
+.ovoswesswesovo.
+.ovoossssssoovo.
+.ovVoosmmsoovvo.
+uovVvoooooovvvou
+UuvVvvvvvvvvvvuU
+uUovVvvvvvvvvoUu
+.uovVvvvvvvvvou.
+..ovVvvvvvvvvo..
+..ovVvvvvvvvvo..
+..oooooooooooo..
+
+@myconid_strength
+................
+................
+..oooooooooooo..
+.ocgcccgccccgCo.
+ocggcccccgccCCCo
+occcccgcccccCCCo
+oCCCCCCCCCCCCCCo
+.oooooooooooooo.
+...osssssssso...
+..osswwsswwsdo..
+..osswessweddo..
+.oosssssssssdoo.
+osoossssmsssoodo
+osssosssssssosso
+.ooossssssddooo.
+...ooooooooooo..
+
+@myconid_speed
+................
+................
+.....oooooo.....
+...oocccaccoo...
+..occaccccccao..
+.ocaccccacccCCo.
+ocCCcccccccCCCCo
+oCCoooooooooCCo.
+.oo..osswso..oo.
+.....oswesdo....
+.....osssdo.....
+....ooosmso.....
+...os.ossdooso..
+.......osdo..o..
+......osooso....
+.....ooo..ooo...
+
+@myconid_magic
+.......oo.......
+......ocao......
+.....occcco.....
+.....ocaccCo....
+....occccaCo....
+....oacccccCo...
+...occcaccccCo..
+...ocacccccaCo..
+..ooooooooooooo.
+...oswwsswwdo...
+...osweesweddo.b
+...ossssssssdobB
+...oFFsmFsFFdo.b
+...ofFFFFFFFdo.p
+....ofFFfFFfo..p
+....oooooooo...p
+
+@troll_strength
+................
+...a.a..a.a.....
+..aaaaaaaaaa....
+.oaaaaaaaaaao...
+.ossssssssddo...
+oosswesswesddo..
+ossssslldssddoo.
+osssslldddsdddoo
+osmmmmmmmmmdddso
+ostmssssssmtddso
+osssoossssooddso
+osdsccccccccCdso
+osooccCccCcoooso
+osso.occcco.osso
+osso.osso.osso..
+oooo.oooo.oooo..
+
+@troll_speed
+.....bo.........
+....bBbo.o......
+...obBbbobo.....
+..osssssssBo....
+..osswesswedo...
+..ossssllssddo..
+..ossssllddssdo.
+..osmmmmmmmmddo.
+..osstssssstsdo.
+..oossssssssdoo.
+osooccccccCoosoo
+osso.occcCo.osso
+oo..occcCCo...oo
+.....osso.oso...
+....osso...osso.
+...ooooo...ooooo
+
+@troll_magic
+...a......a.....
+...aa....aa.....
+....aaaaaa......
+...osssssso.....
+..oswessweso....
+..ossssllssddo..
+..ossssllddssdo.
+..osmmmmmmmmdo..
+.ossosssssssodo.
+ossaosssasssoaso
+osssossaaassosso
+.ossosssasssoso.
+..oooccccccCoo..
+...occcccccCo...
+...osso..osso...
+...oooo..oooo...
+
+@mimic_strength
+................
+.oooooooooooooo.
+oiIIIIIIIIIIIiio
+oiaaaaaaaaaaaaio
+oiawwesswesaaaio
+oitmtmtmtmtmtmio
+.oommmmmmmmmmoo.
+.oiimmmmmmmmiio.
+oitmtmtmtmtmtmio
+oiaaaaaaaaaaaaio
+oiiaiiiikiiiaiio
+oiaiiiiiiiiiaiio
+oiaaaaaaaaaaaaio
+oiiiiiiiiiiiiiio
+.oiio......oiio.
+.oooo......oooo.
+
+@mimic_speed
+................
+.....oooooo.....
+....o......o....
+...o........o...
+..oooooooooooo..
+.olllllllllllso.
+.osswwsssswwsdo.
+.osswessswesddo.
+.osssssaksssddo.
+.otmtmtmtmtmtmo.
+..ommmmmmmmmmo..
+.otmtmtmtmtmtmo.
+.osssssssssssdo.
+.oddddddddddddo.
+..oo.oo..oo.oo..
+.oo..oo..oo..oo.
+
+@mimic_magic
+................
+................
+..oooooooooooo..
+.okssssssssskdo.
+.osssssssssssdo.
+.osswwsssswwsdo.
+.osswessssweddo.
+.ossssskksssddo.
+.osssskVVksssdo.
+.ossssskksssddo.
+.otmtmtmtmtmtmo.
+.ommmmmmmmmmmmo.
+.otmtmtmtmtmtmo.
+.oyyyyyyyyyyyyo.
+.okddddddddddko.
+..oooooooooooo..
+
+@dragon_strength
+.a.........a....
+.aa.......aa....
+..aooooooooa....
+..osllssssddo...
+.oswwsswwssddo..
+.oswessweddddo..
+CCoossssssssdo.C
+CCCooslmmmmdoCCC
+CCooosssssssooCC
+.oo.osscccccdo..
+...osccccccccdo.
+..osccccccccdsoo
+.osccccccccdsoso
+..ossssssdddooso
+...osso..osso.oo
+...ooo....ooo...
+
+@dragon_speed
+................
+C.............C.
+CC....a..a...CC.
+CCC...oooo..CCC.
+CCCC.osllso.CCCC
+.CCCoswwswdoCCC.
+..CCoswesweoCC..
+...Cosslssdo.C..
+....ossmmmdo....
+.....osccco.....
+.....oscccdo....
+......osccdo....
+.......osssdo..k
+........ossddokK
+.........ooooKk.
+...........kk...
+
+@dragon_magic
+.K.....k......K.
+......kKk.......
+..aaa..k..aaa...
+...aaooooooa....
+...aosllssdo....
+...oswwsswwdo...
+...oswessweddo..
+..Kossssssssdo..
+...ooslmmmmdso..
+VV.oosccccccdooo
+VVVosccccKccdoso
+VVVoscccKKKcdoso
+.VVoscccKcccdoso
+..vossssssssdooK
+...osso..osso...
+...ooo....ooo...

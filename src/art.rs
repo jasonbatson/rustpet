@@ -111,10 +111,12 @@ struct Accessory {
     behind: bool,
 }
 
-/// How an evolved form looks: an extra palette, accessories, and effects.
+/// How an evolved form looks: an extra palette, accessories, effects, and
+/// optionally a body sprite of its own in place of the species sprite.
 #[derive(Default)]
 pub struct Look {
     pub pal: Option<String>,
+    pub body: Option<String>,
     pub accs: Vec<String>,
     pub flies: bool,
     pub spores: bool,
@@ -220,6 +222,10 @@ impl Art {
                     match toks[i] {
                         "pal" => {
                             look.pal = Some(toks[i + 1].to_string());
+                            i += 1;
+                        }
+                        "body" => {
+                            look.body = Some(toks[i + 1].to_string());
                             i += 1;
                         }
                         "acc" => {
@@ -343,7 +349,13 @@ impl Art {
         }
         chain.push(p.species);
 
-        let base_w = self.sprites[p.sprite].w as i32;
+        // A look with its own body replaces the species sprite, but not a
+        // variant such as a disguise.
+        let body = look
+            .and_then(|l| l.body.as_deref())
+            .filter(|_| p.sprite == p.species)
+            .unwrap_or(p.sprite);
+        let base_w = self.sprites[body].w as i32;
         let anchors = self.anchors.get(p.species);
         // Place an accessory at sprite-pixel position (ax, ay) relative to the
         // unflipped body, mirroring it when the pet faces the other way.
@@ -366,7 +378,7 @@ impl Art {
         for (name, acc, (ax, ay)) in accs.iter().filter(|a| a.1.behind) {
             place(name, ax - acc.ax, ay - acc.ay);
         }
-        self.draw(v, p.sprite, &chain, x, y, scale, o);
+        self.draw(v, body, &chain, x, y, scale, o);
         if p.cane {
             let (cw, ch) = self.size("cane");
             place("cane", -(cw as i32) + 2, 16 - ch as i32);
@@ -492,6 +504,10 @@ mod tests {
             assert!(art.anchors.contains_key(species), "look {key}: no anchors for {species}");
             if let Some(pal) = &look.pal {
                 assert!(art.pals.contains_key(pal), "look {key}: no palette {pal}");
+            }
+            if let Some(body) = &look.body {
+                let s = art.sprites.get(body).unwrap_or_else(|| panic!("look {key}: no body sprite {body}"));
+                assert_eq!((s.w, s.h), (art.sprites[species].w, art.sprites[species].h), "body {body}: wrong size");
             }
             for a in &look.accs {
                 let acc = art.accs.get(a).unwrap_or_else(|| panic!("look {key}: no accessory {a}"));

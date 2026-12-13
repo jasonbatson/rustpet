@@ -421,6 +421,17 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
     }
 
     match ui.screen {
+        Screen::Bestiary => {
+            if nav.left || nav.right {
+                ui.mastery_tab = !ui.mastery_tab;
+            }
+            for tab in [false, true] {
+                if clicked && screens::bestiary_tab_rect(tab).contains(m) {
+                    ui.mastery_tab = tab;
+                    return;
+                }
+            }
+        }
         Screen::Settings => {
             let row = (0..screens::SETTING_ROWS).find(|i| screens::setting_rect(*i).contains(m));
             if let (true, Some(i)) = (clicked, row) {

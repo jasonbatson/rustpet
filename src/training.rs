@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 
 /// Highest a stat can go.
 pub const MAX_STAT: f32 = 100.0;
+/// Stat at which an adult evolves into that stat's mastery form.
+pub const MASTERY: f32 = 60.0;
 /// Rounds in each drill.
 pub const ROUNDS: usize = 3;
 /// Energy a training session needs, and costs before Strength and traits.
@@ -43,7 +45,7 @@ const SPELL_TIMEOUT: f32 = 8.0;
 pub const RUNES: usize = 4;
 
 /// What a drill trains.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Stat {
     Strength,
     Speed,
@@ -52,6 +54,16 @@ pub enum Stat {
 
 impl Stat {
     pub const ALL: [Stat; 3] = [Stat::Strength, Stat::Speed, Stat::Magic];
+
+    /// Suffix used for the mastery form's look in `sprites.txt`, e.g.
+    /// "goblin_speed".
+    pub fn key(self) -> &'static str {
+        match self {
+            Stat::Strength => "strength",
+            Stat::Speed => "speed",
+            Stat::Magic => "magic",
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {

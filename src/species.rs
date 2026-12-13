@@ -42,6 +42,9 @@ pub struct SpeciesInfo {
     pub names: Vec<String>,
     /// Adult form names, indexed by `Form`: good, neglected, playful, common.
     pub forms: [String; 4],
+    /// Mastery form names, indexed by `Stat`: strength, speed, magic. A
+    /// species without them never masters.
+    pub masters: Option<[String; 3]>,
     // Stat decay multipliers (1.0 = normal).
     pub hunger: f32,
     pub boredom: f32,
@@ -139,6 +142,10 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
                 [info.forms[0], info.forms[1], info.forms[2]] = [good, neglected, playful];
             }
             "common" => info.forms[3] = value.to_string(),
+            "masters" => {
+                let parts: Vec<String> = value.split('|').map(|s| s.trim().to_string()).collect();
+                info.masters = Some(parts.try_into().map_err(|_| err("expected three names split by |"))?);
+            }
             "treat" => {
                 let mut it = value.split_whitespace();
                 match (it.next(), it.next(), it.next()) {
@@ -208,6 +215,7 @@ fn blank(id: &str) -> SpeciesInfo {
         blurb: String::new(),
         names: Vec::new(),
         forms: Default::default(),
+        masters: None,
         hunger: 1.0,
         boredom: 1.0,
         dirt: 1.0,
@@ -367,6 +375,8 @@ mod tests {
         assert_eq!(goblin.boredom, 1.4);
         assert_eq!(goblin.forms[2], "Goblin Rascal");
         assert_eq!(goblin.forms[3], "Goblin Scrapper");
+        assert_eq!(goblin.masters.as_ref().unwrap()[2], "Goblin Shaman");
+        assert!(list.iter().all(|s| s.masters.is_some()), "every built-in species masters");
         let dragon = list.iter().find(|s| s.id == "Dragon").unwrap();
         assert_eq!(dragon.name, "Baby Dragon");
         assert!(dragon.never_sick && dragon.eats);
@@ -404,6 +414,18 @@ mod tests {
                           forms A | B | C\ntreat GEM food_gem\nflags pranks loves_rain\n";
 
     #[test]
+    fn every_mastery_form_has_its_own_body() {
+        let art = Art::builtin();
+        for info in builtin() {
+            for stat in Stat::ALL {
+                let key = format!("{}_{}", info.sprite, stat.key());
+                let look = art.look(&key).unwrap_or_else(|| panic!("no look {key}"));
+                assert_eq!(look.body.as_deref(), Some(key.as_str()), "{key} has no body of its own");
+            }
+        }
+    }
+
+    #[test]
     fn mods_add_and_replace_species() {
         let art = Art::builtin();
         let mut list = builtin();
@@ -421,6 +443,10 @@ mod tests {
         assert_eq!(w.forms[3], "Wyvern", "the plain adult defaults to the species name");
         let named = parse(&format!("{WYVERN}common Sky Wyvern\n")).unwrap();
         assert_eq!(named[0].forms[3], "Sky Wyvern");
+        assert!(w.masters.is_none(), "masters is optional");
+        let m = parse(&format!("{WYVERN}masters A | B | C\n")).unwrap();
+        assert_eq!(m[0].masters.as_ref().unwrap()[1], "B");
+        assert!(parse(&format!("{WYVERN}masters A | B\n")).unwrap_err().contains("three names"));
     }
 
     #[test]

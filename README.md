@@ -80,7 +80,9 @@ The talent is the stat a species trains fastest (see [Training](#training)).
 
 Each monster can grow into one of three adult forms depending on how you raise
 it (see [Growing up](#growing-up)): a plain adult that keeps its teen look, a
-neglected form or a playful form. A fourth, grander form is reserved: no pet
+neglected form or a playful form. An adult can then evolve again by training:
+each species has a **mastery form** for each stat, with a body of its own (see
+[Mastery](#mastery)). One more, grander form per species is reserved: no pet
 reaches it yet, and it will become the ultimate unlock once battles exist.
 
 ### Goblin
@@ -88,6 +90,7 @@ A scrawny green imp with huge pointed ears and a toothy grin, dressed in a
 ragged loincloth. Goblins need to play **40% more often** than other monsters;
 leave one alone and its Fun bar empties quickly.
 *Forms: Goblin Scrapper · Gremlin (eyepatch, flies) · Goblin Rascal (teal, with a slingshot) · reserved: Goblin Chieftain (crown and cape)*
+*Mastery: Hobgoblin (Strength) · Goblin Skulker (Speed) · Goblin Shaman (Magic)*
 *Names: Snik, Grib, Nogg, Zit, Skabb, Wort*
 
 ### Slime
@@ -95,12 +98,14 @@ A wobbly blue blob with a cheerful face. Slimes get dirty at **half** the normal
 rate and eat and tire slightly slower, which makes them the easiest monster for
 a first pet.
 *Forms: Blob · Sludge (murky brown) · Bouncy Slime (pink, flower crown) · reserved: Royal Slime (purple, crowned)*
+*Mastery: Boulder Slime (Strength) · Quicksilver Slime (Speed) · Mana Ooze (Magic)*
 *Names: Gloop, Blorb, Jiggle, Oozy, Squish, Plip*
 
 ### Kobold
 A small red-orange lizard with horns, a long snout and a tail. Kobolds rarely
 get bored, but their Energy drains **40% faster**, so they need more naps.
 *Forms: Kobold Miner · Tunnel Rat (dusty brown, eyepatch) · Kobold Trickster (golden, jester hat) · reserved: Dragonkin (deep red, wings)*
+*Mastery: Kobold Foreman (Strength) · Kobold Scout (Speed) · Wyrmcaller (Magic)*
 *Names: Yip, Skree, Kip, Tazzle, Rikket, Mik*
 
 ### Orc
@@ -108,6 +113,7 @@ An olive-skinned brute with red eyes, tusks and a black topknot. Orcs get
 hungry **40% faster** and get dirty sooner, but they have plenty of stamina and
 recover health 30% faster.
 *Forms: Orc Grunt · Orc Brute (eyepatch, flies) · Orc Berserker (horned helm and axe) · reserved: Orc Warlord (cape and axe)*
+*Mastery: Orc Juggernaut (Strength) · Orc Raider (Speed) · Orc Stormcaller (Magic)*
 *Names: Grukk, Mog, Thrak, Uzga, Borg, Durz*
 
 ### Skeleton
@@ -116,6 +122,7 @@ the Food meter is switched off, they turn down every food except a glass of
 **milk** (good for the bones: Fun and a little Health), and there's no poop. They do
 get dusty **twice** as fast, so keep the Clean button handy.
 *Forms: Bone Soldier · Ghoul (green and rotting) · Dancing Bones (top hat and bowtie) · reserved: Death Knight (helmet and shield)*
+*Mastery: Bone Colossus (Strength) · Skeleton Duelist (Speed) · Lich (Magic)*
 *Names: Rattle, Bonz, Clack, Femur, Skully, Tibby*
 
 ### Imp
@@ -124,12 +131,14 @@ faster, and every few minutes one will **knock something over**. The broken
 pottery makes the pet dirty like poop does, until you Clean it up. The imp
 enjoys the chaos, though.
 *Forms: Imp Minion · Wretch (grey, flies) · Jester Imp (jester hat) · reserved: Imp Lord (crown and cape)*
+*Mastery: Imp Bruiser (Strength) · Flitter Imp (Speed) · Imp Warlock (Magic)*
 *Names: Pyx, Nib, Smudge, Cinder, Fizz, Tik*
 
 ### Myconid
 A walking mushroom with a spotted red cap. Myconids eat a little less, and
 **grow up twice as fast at night**, releasing spores into the night air.
 *Forms: Toadstool · Blight Cap (withered purple) · Puffball (golden cap, always spreading spores) · reserved: Grandcap (blue cap, beard and walking stick)*
+*Mastery: Stonecap (Strength) · Spore Dancer (Speed) · Dream Druid (Magic)*
 *Names: Spore, Morel, Puff, Truffle, Chanty, Shroom*
 
 ### Troll
@@ -137,6 +146,7 @@ A hulking blue-grey creature with mossy hair and a huge nose. Trolls eat a lot
 and get filthy fast, but they heal at **twice** the normal rate, so they can
 shrug off the occasional mistake.
 *Forms: Hill Troll · Bog Troll (swampy, flies) · Forest Troll (leafy green, flower crown) · reserved: Mountain Troll (stone grey, club)*
+*Mastery: Cave Titan (Strength) · River Troll (Speed) · Rune Troll (Magic)*
 *Names: Bonk, Ugg, Moss, Lunk, Krag, Gronk*
 
 ### Mimic
@@ -144,6 +154,7 @@ A treasure chest with a mouthful of teeth. Mimics stay in one spot and
 **every so often disguise themselves** as an ordinary chest. Clicking or caring
 for one makes it drop the act. They eat and tire slowly but get bored easily.
 *Forms: Chest Mimic · Rusty Mimic (rotten wood, flies) · Gift Mimic (wrapped like a present) · reserved: Treasure Mimic (gold trim, pile of coins)*
+*Mastery: Iron Mimic (Strength) · Satchel Mimic (Speed) · Grimoire Mimic (Magic)*
 *Names: Chompy, Lid, Hinge, Loot, Snapper, Coffer*
 
 ### Baby Dragon
@@ -151,6 +162,7 @@ The legendary hatch: a purple dragon with stubby wings. Dragons **never get
 sick**, and heal 50% faster, but they're hungry and bored far more often than
 anything else.
 *Forms: Wild Dragon · Shadow Dragon (black with red eyes, bat wings) · Sky Dragon (pale blue, feathered wings) · reserved: Gold Dragon (golden, crowned)*
+*Mastery: Elder Wyrm (Strength) · Storm Drake (Speed) · Star Dragon (Magic)*
 *Names: Ember, Scorch, Azure, Talon, Vyrm, Cinder*
 
 ### Shiny monsters
@@ -284,7 +296,8 @@ Stats already do a little, ahead of battles to come:
 - **Magic**: Health recovers faster, up to half as fast again.
 
 The message bar shows the stats (`STR 23  SPD 61  MAG 8`) among its facts,
-and they're kept in the save.
+and they're kept in the save. Training a stat to 60 as an adult unlocks a
+[mastery form](#mastery).
 
 When your pet needs something, a **thought bubble** pops up over its head,
 showing the most urgent problem: a skull (sick), meat (hungry), poop (dirty
@@ -359,7 +372,7 @@ Your pet goes through four life stages:
 |-------|--------------------------|---------------------------------------------------|
 | Baby  | Hatching                 | Small                                             |
 | Teen  | After 10 minutes         | Full size                                         |
-| Adult | After 30 minutes         | Evolves into one of three forms (see below)       |
+| Adult | After 30 minutes         | Evolves into one of three forms (see below), then maybe a mastery form |
 | Elder | After 3 days of age      | Greying, walks with a cane, moves slowly, tires faster |
 
 Stage timing goes by growth, which normally matches age. Myconids grow twice as
@@ -380,6 +393,19 @@ The grander forms (Goblin Chieftain, Death Knight and so on) are reserved for
 a later update. A pet that reached one in an earlier version keeps it.
 
 The screen flashes, sparkles fly, and your pet takes its new name and look.
+
+#### Mastery
+An adult evolves a second time when it trains a stat to **60**: Strength,
+Speed or Magic each lead to their own form, with a new body rather than the
+old one dressed up. A Goblin that masters Speed becomes a hooded Goblin
+Skulker; one that masters Magic becomes a Goblin Shaman. The first stat to
+reach 60 decides, and the change is for life; stats keep rising afterwards.
+
+Any adult form can master, neglected ones included. Elders can't: by then it's
+too late to change. With perfect drills a talented stat takes about 7
+sessions to reach 60 and any other about 11, so it's a goal for a few evenings
+of adulthood. Each species' mastery forms are listed under
+[The monsters](#the-monsters).
 
 ### 7. Goodbye, and a new egg
 If Health reaches zero, your monster passes on and leaves a gravestone. Even
@@ -407,12 +433,14 @@ Small icons in the top-left corner of the play area open your monster
 journal. It's kept across every pet you raise.
 
 **Bestiary** (book icon, or **B**) lists every species (ten, plus any added
-by [mods](#adding-a-monster-without-recompiling)) and their three adult
-forms: ADULT, BAD and PLAY. Monsters you haven't hatched, and forms you haven't reached, show as dark
-silhouettes. Hover over one for a hint on how to unlock it ("raise it with
-care", "neglect it", "play with it a lot"). A gold star marks species you've
+by [mods](#adding-a-monster-without-recompiling)) with two tabs: **FORMS**
+shows their three adult forms (ADULT, BAD and PLAY), and **MASTERY** their
+three mastery forms (STR, SPD and MAG). Click a tab or press Left or Right to
+switch. Monsters you haven't hatched, and forms you haven't reached, show as
+dark silhouettes. Hover over one for a hint on how to unlock it ("raise it
+with care", "neglect it", "play with it a lot", "train its speed"). A gold star marks species you've
 seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/10
-FORMS 7/30`. The book icon flashes when you discover something new. The ten
+FORMS 7/60`. The book icon flashes when you discover something new. The ten
 built-in species fit on one page. If mods add more than fit, scroll with the
 mouse wheel or the arrows at the bottom right, or move the highlight with the
 arrow keys.
@@ -480,7 +508,7 @@ The monsters are plain text, in two files compiled into the binary:
 
 `assets/species.txt` gives every species its name, hatch chance, bestiary
 blurb, pet names, adult form names (`forms`, plus `common` for the plain
-adult), favourite food, background, training
+adult, and `masters` for the mastery forms), favourite food, background, training
 talents, and how fast each need drains. It also sets flags for the special rules, such as `never_eats`
 for the Skeleton or `loves_rain` for the Slime. The top of the file lists every
 key.
@@ -496,8 +524,10 @@ key.
   side, so the same crown or cape fits every monster.
 - **Accessories** (`!acc`) say which anchor an accessory attaches to and
   whether it's drawn behind the body.
-- **Looks** (`!look`) define each adult form: a palette, a list of
-  accessories, and optional `flies` or `spores`.
+- **Looks** (`!look`) define each adult and mastery form: a palette, a list of
+  accessories, optional `flies` or `spores`, and optionally `body`, a sprite
+  of the same size drawn in place of the species sprite. Mastery forms use it
+  to get a body of their own.
 
 ### Adding a monster without recompiling
 
@@ -513,7 +543,9 @@ built-in files:
 For a new monster, draw a 16×16 sprite with a palette and anchors, add
 `!look` lines (`<sprite>_neglected`, `_playful` and the reserved `_good`; a
 plain adult with no `_common` look uses the base sprite) and a
-`<sprite>_shiny` palette. Then give it an entry in `mods/species.txt`. Its
+`<sprite>_shiny` palette. For mastery forms, add a `masters` line and the
+looks `<sprite>_strength`, `_speed` and `_magic`; a species without
+`masters` never masters. Then give it an entry in `mods/species.txt`. Its
 `scene` can reuse any built-in background.
 
 Mistakes don't stop the game. It prints a message to the terminal and skips

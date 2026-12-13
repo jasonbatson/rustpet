@@ -234,6 +234,8 @@ pub struct Ui {
     pub lay: Layout,
     /// First grave shown on the graveyard screen.
     pub scroll: usize,
+    /// Whether the bestiary shows mastery forms rather than adult forms.
+    pub mastery_tab: bool,
     /// Keyboard cursor on the game screen, an index for `Target::at`.
     pub cursor: usize,
     /// Keyboard cursor on a journal screen. The last position is the footer's

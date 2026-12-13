@@ -125,6 +125,7 @@ async fn main() {
         screen: Screen::Game,
         lay: ui::Layout::SMALL,
         scroll: 0,
+        mastery_tab: false,
         cursor: 0,
         page_cursor: 0,
         keys: false,
@@ -231,7 +232,7 @@ async fn main() {
             ui.audio.play(match e {
                 Event::Hatched => Sfx::Hatch,
                 Event::BecameTeen | Event::BecameElder => Sfx::Grow,
-                Event::Evolved => Sfx::Evolve,
+                Event::Evolved | Event::Mastered => Sfx::Evolve,
                 Event::Pooped => Sfx::Poop,
                 Event::Prank => Sfx::Crash,
                 Event::GotSick => Sfx::Sick,
@@ -253,6 +254,11 @@ async fn main() {
                 Event::Evolved => {
                     ui.flash = 1.0;
                     ui.burst("sparkle", 12);
+                    ui.say(format!("{} became a {}!", pet.name, pet.title()));
+                }
+                Event::Mastered => {
+                    ui.flash = 1.0;
+                    ui.burst("sparkle", 20);
                     ui.say(format!("{} became a {}!", pet.name, pet.title()));
                 }
                 Event::BecameElder => ui.say(format!("{} is getting old...", pet.name)),
@@ -327,7 +333,7 @@ async fn main() {
         match ui.screen {
             Screen::Game => scene::draw(&view, &ui, &pet, journal.scene(), mouse),
             Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32, focus),
-            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, ui.scroll, mouse, focus),
+            Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, ui.scroll, mouse, focus, ui.mastery_tab),
             Screen::Settings => screens::draw_settings(&view, &journal, mouse, focus),
             Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll, mouse, focus),
             Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet, mouse, focus),

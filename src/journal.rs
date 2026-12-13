@@ -5,7 +5,8 @@
 //! Recording is idempotent: `observe` can be called as often as you like and
 //! reports whether anything new was learned.
 
-use crate::pet::{now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Speed, Trait};
+use crate::pet::{look_of, now_secs, title_of, DeathCause, Form, Pet, Phase, Species, Speed, Trait};
+use crate::training::Stat;
 use crate::save::{back_up, data_file, write_json};
 use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
@@ -27,6 +28,9 @@ pub struct Grave {
     pub name: String,
     pub species: Species,
     pub form: Option<Form>,
+    /// Stat mastered, if it evolved again through training.
+    #[serde(default)]
+    pub mastery: Option<Stat>,
     pub shiny: bool,
     pub personality: Option<Trait>,
     /// Age at death, in seconds.
@@ -38,7 +42,12 @@ pub struct Grave {
 
 impl Grave {
     pub fn title(&self) -> &'static str {
-        title_of(self.species, self.form)
+        title_of(self.species, self.form, self.mastery)
+    }
+
+    /// Look key in `sprites.txt` for how it looked when it died.
+    pub fn look_key(&self) -> Option<String> {
+        look_of(self.species, self.form, self.mastery)
     }
 }
 
@@ -69,6 +78,9 @@ pub struct Journal {
     /// Adult forms reached.
     #[serde(deserialize_with = "known")]
     pub forms: BTreeSet<(Species, Form)>,
+    /// Mastery forms reached.
+    #[serde(deserialize_with = "known")]
+    pub masteries: BTreeSet<(Species, Stat)>,
     /// Species seen as shinies.
     #[serde(deserialize_with = "known")]
     pub shinies: BTreeSet<Species>,
@@ -131,6 +143,9 @@ impl Journal {
         if let Some(f) = pet.form {
             changed |= self.forms.insert((pet.species, f));
         }
+        if let Some(s) = pet.mastery {
+            changed |= self.masteries.insert((pet.species, s));
+        }
         if pet.shiny {
             changed |= self.shinies.insert(pet.species);
         }
@@ -140,6 +155,7 @@ impl Journal {
                 name: pet.name.clone(),
                 species: pet.species,
                 form: pet.form,
+                mastery: pet.mastery,
                 shiny: pet.shiny,
                 personality: pet.personality,
                 age: pet.age,
@@ -163,6 +179,10 @@ impl Journal {
 
     pub fn has_form(&self, s: Species, f: Form) -> bool {
         self.forms.contains(&(s, f))
+    }
+
+    pub fn has_mastery(&self, s: Species, stat: Stat) -> bool {
+        self.masteries.contains(&(s, stat))
     }
 
     /// The longest-lived pet, if any.

@@ -4,7 +4,7 @@
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
 pub use crate::species::{Species, SpeciesInfo};
-use crate::training::Stats;
+use crate::training::{Stat, Stats, MASTERY};
 use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -135,12 +135,27 @@ impl DeathCause {
     }
 }
 
-/// "Goblin" for a pet that hasn't evolved, otherwise the form's name.
-pub fn title_of(species: Species, form: Option<Form>) -> &'static str {
-    match form {
-        Some(f) => &species.info().forms[f.index()],
-        None => &species.info().name,
+/// "Goblin" for a pet that hasn't evolved, otherwise the name of its mastery
+/// form or, before that, its adult form.
+pub fn title_of(species: Species, form: Option<Form>, mastery: Option<Stat>) -> &'static str {
+    let info = species.info();
+    match (form, mastery, &info.masters) {
+        (_, Some(s), Some(names)) => &names[s as usize],
+        (Some(f), _, _) => &info.forms[f.index()],
+        _ => &info.name,
     }
+}
+
+/// Look key in `sprites.txt` for a pet of `species`, e.g. "goblin_common" or,
+/// once it has mastered a stat, "goblin_speed". None before it evolves.
+pub fn look_of(species: Species, form: Option<Form>, mastery: Option<Stat>) -> Option<String> {
+    let info = species.info();
+    let suffix = match (form, mastery, &info.masters) {
+        (_, Some(s), Some(_)) => s.key(),
+        (Some(f), _, _) => f.key(),
+        _ => return None,
+    };
+    Some(format!("{}_{suffix}", info.sprite))
 }
 
 /// A personality rolled at hatch time, on top of the species temperament.
@@ -230,6 +245,8 @@ pub enum Event {
     Hatched,
     BecameTeen,
     Evolved,
+    /// Evolved again by training a stat up to `MASTERY`.
+    Mastered,
     BecameElder,
     Pooped,
     Prank,
@@ -276,6 +293,8 @@ pub struct Pet {
     pub personality: Option<Trait>,
     /// Adult form, chosen when the pet grows up.
     pub form: Option<Form>,
+    /// The stat an adult has mastered, which gives it a second evolution.
+    pub mastery: Option<Stat>,
     /// Seconds spent neglected while growing up (decides the form).
     pub neglect: f64,
     /// Times played with while growing up (decides the form).
@@ -452,6 +471,7 @@ impl Pet {
             shiny: false,
             personality: None,
             form: None,
+            mastery: None,
             neglect: 0.0,
             plays: 0,
             hunger: 70.0,
@@ -495,12 +515,26 @@ impl Pet {
 
     /// "Goblin" while growing up, then the form's name, e.g. "Goblin Chieftain".
     pub fn title(&self) -> &'static str {
-        title_of(self.species, self.form)
+        title_of(self.species, self.form, self.mastery)
     }
 
-    /// Look key in `sprites.txt` for the current form, e.g. "goblin_good".
+    /// Look key in `sprites.txt` for the current form, e.g. "goblin_common".
     pub fn look_key(&self) -> Option<String> {
-        self.form.map(|f| format!("{}_{}", self.info().sprite, f.key()))
+        look_of(self.species, self.form, self.mastery)
+    }
+
+    /// The stat this pet is ready to master, if any: an adult (not an elder)
+    /// of a species with mastery forms, with a stat at `MASTERY` or above.
+    /// If several are, the highest wins.
+    fn ready_to_master(&self) -> Option<Stat> {
+        if self.mastery.is_some() || self.form.is_none() || self.stage() != Stage::Adult {
+            return None;
+        }
+        self.info().masters.as_ref()?;
+        Stat::ALL
+            .into_iter()
+            .filter(|s| self.stats.get(*s) >= MASTERY)
+            .max_by(|a, b| self.stats.get(*a).total_cmp(&self.stats.get(*b)))
     }
 
     /// Advance the simulation by `dt` seconds.
@@ -586,6 +620,10 @@ impl Pet {
                 self.form = Some(self.choose_form());
                 events.push(Event::Evolved);
             }
+        }
+        if let Some(stat) = self.ready_to_master() {
+            self.mastery = Some(stat);
+            events.push(Event::Mastered);
         }
         match (before, self.stage()) {
             (Stage::Baby, Stage::Teen) => events.push(Event::BecameTeen),
@@ -975,6 +1013,51 @@ mod tests {
         assert_eq!(p.form, Some(Form::Common));
         assert_eq!(p.title(), "Goblin Scrapper");
         assert_eq!(p.look_key().as_deref(), Some("goblin_common"));
+    }
+
+    #[test]
+    fn training_an_adult_to_mastery_evolves_it_again() {
+        let mut p = as_species(Species::named("Goblin"));
+        raise(&mut p, ADULT_GROWTH as u32 + 1, None);
+        let mut ev = Vec::new();
+        p.stats.speed = MASTERY - 1.0;
+        p.tick(1.0, &mut ev);
+        assert_eq!((p.mastery, ev.contains(&Event::Mastered)), (None, false));
+        p.stats.speed = MASTERY;
+        p.stats.magic = MASTERY + 5.0;
+        p.tick(1.0, &mut ev);
+        assert!(ev.contains(&Event::Mastered));
+        assert_eq!(p.mastery, Some(Stat::Magic), "the highest stat wins");
+        assert_eq!(p.title(), "Goblin Shaman");
+        assert_eq!(p.look_key().as_deref(), Some("goblin_magic"));
+        // It's for good: training another stat higher changes nothing.
+        ev.clear();
+        p.stats.strength = 100.0;
+        p.tick(1.0, &mut ev);
+        assert_eq!((p.mastery, ev.contains(&Event::Mastered)), (Some(Stat::Magic), false));
+    }
+
+    #[test]
+    fn only_adults_master() {
+        let mut teen = as_species(Species::named("Orc"));
+        teen.growth = TEEN_GROWTH;
+        teen.stats.strength = 100.0;
+        teen.tick(1.0, &mut Vec::new());
+        assert_eq!(teen.mastery, None);
+
+        let mut elder = as_species(Species::named("Orc"));
+        elder.form = Some(Form::Neglected);
+        elder.growth = ADULT_GROWTH;
+        elder.age = ELDER_AGE;
+        elder.stats.strength = 100.0;
+        elder.tick(1.0, &mut Vec::new());
+        assert_eq!(elder.mastery, None);
+
+        // A neglected adult can still master.
+        elder.age = ELDER_AGE - 100.0;
+        elder.tick(1.0, &mut Vec::new());
+        assert_eq!(elder.mastery, Some(Stat::Strength));
+        assert_eq!(elder.title(), "Orc Juggernaut");
     }
 
     #[test]

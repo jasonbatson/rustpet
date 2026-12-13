@@ -4,6 +4,7 @@ use crate::art::{hex, text, text_width, Art, DrawOpts, PetSprite, View, VW};
 use crate::achievements::Achievement;
 use crate::journal::Journal;
 use crate::pet::{DeathCause, Form, Pet, Phase, Species};
+use crate::training::Stat;
 use crate::scenery;
 use macroquad::prelude::*;
 
@@ -158,24 +159,53 @@ pub fn bestiary_per_page(h: f32) -> usize {
     ((h - 11.0 - 24.0) / 16.0).floor().max(1.0) as usize
 }
 
-pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
+/// The bestiary's two tabs, adult forms and mastery forms: clicking either
+/// switches to it.
+pub fn bestiary_tab_rect(mastery: bool) -> Rect {
+    if mastery { Rect::new(26.0, 15.0, 32.0, 9.0) } else { Rect::new(2.0, 15.0, 23.0, 9.0) }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_bestiary(
+    v: &View,
+    art: &Art,
+    j: &Journal,
+    scroll: usize,
+    mouse: (f32, f32),
+    focus: Option<usize>,
+    mastery: bool,
+) {
     background(v);
     let white = hex("f0f0f0");
     let dim = hex("8a8aa0");
     let gold = hex("f2c94c");
 
     text(v, "BESTIARY", 4.0, 3.0, white);
+    let masters = Species::all().filter(|s| s.info().masters.is_some()).count();
+    let seen = j.forms.iter().filter(|(_, f)| Form::ALL.contains(f)).count()
+        + j.masteries.iter().filter(|(s, _)| s.info().masters.is_some()).count();
     let counts = format!(
         "SPECIES {}/{}  FORMS {}/{}",
         j.species.len(),
         Species::count(),
-        j.forms.iter().filter(|(_, f)| Form::ALL.contains(f)).count(),
-        Species::count() * Form::ALL.len()
+        seen,
+        (Species::count() + masters) * Form::ALL.len()
     );
     text(v, &counts, VW - 4.0 - text_width(&counts), 3.0, dim);
 
+    // Tabs: the active one is bright and underlined.
+    for (tab, label) in [(false, "FORMS"), (true, "MASTERY")] {
+        let r = bestiary_tab_rect(tab);
+        let on = tab == mastery;
+        let hot = r.contains(mouse.into());
+        text(v, label, r.x + 2.0, 17.0, if on || hot { white } else { dim });
+        if on {
+            v.rect(r.x + 2.0, 23.0, text_width(label), 1.0, gold);
+        }
+    }
     const FORM_X: [f32; 3] = [96.0, 117.0, 138.0];
-    for (label, x) in ["ADULT", "BAD", "PLAY"].iter().zip(FORM_X) {
+    let labels = if mastery { ["STR", "SPD", "MAG"] } else { ["ADULT", "BAD", "PLAY"] };
+    for (label, x) in labels.iter().zip(FORM_X) {
         text(v, label, x + 8.0 - (text_width(label) / 2.0).round(), 17.0, dim);
     }
 
@@ -210,9 +240,21 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f3
             });
         }
 
-        for (f, x) in Form::ALL.iter().zip(FORM_X) {
-            let have = j.has_form(s, *f);
-            let key = look_key(s, *f);
+        for (k, x) in FORM_X.into_iter().enumerate() {
+            // Each column: whether it's been reached, its look, its name and
+            // how to reach it.
+            let (have, key, name, hint) = if mastery {
+                let stat = Stat::ALL[k];
+                let Some(names) = &info.masters else {
+                    text(v, "-", x + 6.0, y + 5.0, dim);
+                    continue;
+                };
+                let hint = format!("train its {}", stat.key());
+                (j.has_mastery(s, stat), format!("{}_{}", info.sprite, stat.key()), &names[k], hint)
+            } else {
+                let f = Form::ALL[k];
+                (j.has_form(s, f), look_key(s, f), &info.forms[f as usize], form_hint(f).to_string())
+            };
             let sprite = PetSprite { sprite: &info.sprite, species: &info.sprite, look: Some(&key), shiny: false, cane: false };
             let opts = DrawOpts {
                 solid: (!have).then(|| hex(SILHOUETTE)),
@@ -220,18 +262,14 @@ pub fn draw_bestiary(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f3
             };
             art.draw_pet(v, &sprite, x, y, 1.0, opts);
             if Rect::new(x - 2.0, y, 20.0, 16.0).contains(mouse.into()) {
-                hover = Some(if have {
-                    info.forms[*f as usize].to_string()
-                } else {
-                    format!("??? - {}", form_hint(*f))
-                });
+                hover = Some(if have { name.to_string() } else { format!("??? - {hint}") });
             }
         }
     }
 
     let back = focus == Some(Species::count());
     let arrows = Species::count() > per_page;
-    footer(v, hover.as_deref().unwrap_or("B: close   G: graveyard"), mouse, back, arrows);
+    footer(v, hover.as_deref().unwrap_or("B: close  G: graves  </>: tab"), mouse, back, arrows);
 }
 
 pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f32, f32), focus: Option<usize>) {
@@ -266,7 +304,7 @@ pub fn draw_graveyard(v: &View, art: &Art, j: &Journal, scroll: usize, mouse: (f
             stripe(v, y - 1.0, 19.0, hex("23233a"));
         }
         let info = g.species.info();
-        let key = g.form.map(|f| look_key(g.species, f));
+        let key = g.look_key();
         let sprite = PetSprite {
             sprite: &info.sprite,
             species: &info.sprite,
@@ -342,7 +380,7 @@ pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet, mouse: (f32, f32)
     for (row, g) in j.graves.iter().rev().take(recent).enumerate() {
         let y = 120.0 + row as f32 * 18.0;
         let info = g.species.info();
-        let key = g.form.map(|f| look_key(g.species, f));
+        let key = g.look_key();
         let sprite = PetSprite { sprite: &info.sprite, species: &info.sprite, look: key.as_deref(), shiny: g.shiny, cane: false };
         let opts = DrawOpts { grey: 0.6, eyes_closed: true, ..DrawOpts::default() };
         art.draw_pet(v, &sprite, 3.0, y - 4.0, 1.0, opts);

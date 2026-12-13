@@ -80,6 +80,16 @@ This sets up battles (see Section 5) and makes the RPG-monster theme matter.
 
 *Done: Play opens a menu with three drills: Lift (timing), Dash (reaction) and Spell (memory). Each species has a talent in `species.txt`. Until battles exist, Strength makes effort cheaper, Speed makes the pet walk faster and Magic speeds healing. Two achievements reward training. Stats aren't kept in the graveyard yet.*
 
+### ~~Mastery evolutions (L)~~ ✅ Done
+A second evolution during adulthood: an adult that trains a stat to 60
+evolves into that stat's specialist form, each with a body sprite of its own.
+
+*Done: 30 mastery forms (`masters` in `species.txt`, looks with `body` in
+`sprites.txt`), a MASTERY tab in the bestiary, the graveyard shows mastery
+forms, and two achievements (Master, Grand Master). Not done: a "Paragon"
+form for all three stats at 60, and a mastery that changes anything in play;
+battles could give each mastery a signature move.*
+
 ### Coins and a shop (M)
 Earn coins from mini-games, or slowly over time while the pet is happy. Spend
 them on food, toys, medicine, decorations, and hats. Limited Meds would make

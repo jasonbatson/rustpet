@@ -5,7 +5,7 @@
 
 use crate::journal::Journal;
 use crate::pet::{DeathCause, Form, Pet, Phase, Species, Stage};
-use crate::training::MAX_STAT;
+use crate::training::{Stat, MAX_STAT};
 use serde::{Deserialize, Serialize};
 
 /// Game-time seconds without a care mistake for "Spotless Day".
@@ -42,10 +42,12 @@ pub enum Achievement {
     Veteran,
     Trainer,
     Champion,
+    Master,
+    GrandMaster,
 }
 
 impl Achievement {
-    pub const ALL: [Achievement; 16] = [
+    pub const ALL: [Achievement; 18] = [
         Achievement::FirstSteps,
         Achievement::Shiny,
         Achievement::Dragon,
@@ -62,6 +64,8 @@ impl Achievement {
         Achievement::Veteran,
         Achievement::Trainer,
         Achievement::Champion,
+        Achievement::Master,
+        Achievement::GrandMaster,
     ];
 
     pub fn name(self) -> &'static str {
@@ -82,6 +86,8 @@ impl Achievement {
             Achievement::Veteran => "Veteran",
             Achievement::Trainer => "Personal Trainer",
             Achievement::Champion => "Champion",
+            Achievement::Master => "Master",
+            Achievement::GrandMaster => "Grand Master",
         }
     }
 
@@ -104,6 +110,8 @@ impl Achievement {
             Achievement::Veteran => "Raise 10 pets",
             Achievement::Trainer => "Finish 50 training drills",
             Achievement::Champion => "Train a stat to 100",
+            Achievement::Master => "Evolve a pet through training",
+            Achievement::GrandMaster => "See all 3 masteries of one species",
         }
     }
 
@@ -131,6 +139,10 @@ impl Achievement {
             Achievement::Veteran => j.graves.len() >= 10,
             Achievement::Trainer => c.trained >= 50,
             Achievement::Champion => pet.phase != Phase::Egg && pet.stats.best() >= MAX_STAT,
+            Achievement::Master => !j.masteries.is_empty(),
+            Achievement::GrandMaster => {
+                Species::all().any(|s| Stat::ALL.iter().all(|stat| j.has_mastery(s, *stat)))
+            }
         }
     }
 }
@@ -204,6 +216,20 @@ mod tests {
         assert!(j.award(&p).is_empty(), "an egg's stats don't count");
         p.phase = Phase::Alive;
         assert_eq!(j.award(&p), vec![Achievement::Champion]);
+    }
+
+    #[test]
+    fn mastery_unlocks() {
+        let mut j = Journal::default();
+        let mut p = alive(Species::named("Imp"));
+        p.form = Some(Form::Common);
+        p.mastery = Some(Stat::Magic);
+        j.observe(&p);
+        assert!(j.award(&p).contains(&Achievement::Master));
+        j.masteries.insert((Species::named("Imp"), Stat::Strength));
+        assert!(!j.award(&p).contains(&Achievement::GrandMaster));
+        j.masteries.insert((Species::named("Imp"), Stat::Speed));
+        assert!(j.award(&p).contains(&Achievement::GrandMaster));
     }
 
     #[test]
