@@ -14,12 +14,15 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Note: this repository uses SHA-256 object IDs, which actions/checkout only
+# handles from v6.0.3 on.
+
 jobs:
   test:
     name: Lint and test (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install ALSA headers (sound)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - uses: dtolnay/rust-toolchain@stable
@@ -32,7 +35,7 @@ jobs:
         run: make test
       - name: Release build
         run: make build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rustpet-linux-x86_64
           path: target/release/rustpet
@@ -42,13 +45,13 @@ jobs:
     name: Android APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Builds inside the notfl3/cargo-apk based image (android/Dockerfile).
       # The APK is signed with a debug key made fresh for this run, so it
       # can't be installed over a locally built one without uninstalling.
       - name: Build APK
         run: make android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rustpet-android-apk
           path: target/android/rustpet.apk
