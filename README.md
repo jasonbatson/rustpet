@@ -195,7 +195,7 @@ and your monster appears.
 
 ### 2. Watch the meters
 Your pet has five meters. Each care button shows the one it looks after: Food
-on Feed, Fun on Play, Clean on Clean and Health on Meds. Energy, which only sleep
+on Feed, Fun on Play, Clean on Clean and Health on Meds (Train has no meter). Energy, which only sleep
 restores, sits at the top right beside the pet's name. The meters turn yellow
 below 50% and red below 25%, and a button gets a red edge and a blinking **!**
 when its job wants doing now: the pet is hungry, bored, dirty (or has pooped) or
@@ -217,9 +217,10 @@ down.
 | Key       | Button | Effect                                                                 |
 |-----------|--------|------------------------------------------------------------------------|
 | 1 / F     | Feed   | Opens the food menu (see [Food](#food)). A poop follows a few minutes after eating |
-| 2 / P     | Play   | Opens the play menu: a game (+25 Fun, costs some Energy, Food and Clean) or training (see [Training](#training)). Needs Energy and good health |
-| 3 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
-| 4 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
+| 2 / P     | Play   | Opens the games menu (see [Games](#games)). Needs Energy and good health |
+| 3 / R     | Train  | Opens the training menu (see [Training](#training)). Needs Energy and good health |
+| 4 / C     | Clean  | Removes all poop and mess, and restores Clean to full                  |
+| 5 / M     | Meds   | Cures sickness. Giving meds to a healthy pet just upsets it            |
 | Click pet |        | Pet it for a small Fun boost                                           |
 | B         | 📖     | Open or close the Bestiary                                             |
 | H         | 📊     | Open or close the Stats screen (totals, causes of death, recent pets) |
@@ -229,7 +230,7 @@ down.
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
 | V         |        | Cycle sound: sound and music on, music off, or everything off          |
-| Esc       |        | Close the food or play menu, stop a training drill, or close the open journal screen; otherwise save and quit |
+| Esc       |        | Close a menu, stop a game or training drill, or close the open journal screen; otherwise save and quit |
 
 **Mouse or touch only:** every button, icon and the pet can be clicked or
 tapped. Tap the bar along the bottom of a journal screen to go back. On the
@@ -247,7 +248,7 @@ The game saves every 15 seconds and whenever its window is minimised or loses
 focus, so closing it any way at all loses very little.
 
 ### Food
-Feed swaps the four care buttons for four foods. Pick one with a tap, the
+Feed swaps the care buttons for four foods. Pick one with a tap, the
 1–4 keys or the highlight; F, Esc or a tap anywhere else closes the menu
 (it also closes by itself after 10 seconds).
 
@@ -267,11 +268,27 @@ they go on, fruit is slimming, and sweets pile it on. A pet that gets too
 heavy shows a **CHUBBY** badge: it tires faster, can fall sick, and counts as
 neglected while it's growing up.
 
+### Games
+Play swaps the care buttons for four mini-games. The menu works like the food
+menu (1–4, a tap or the highlight; P, Esc or a tap elsewhere closes it).
+
+| Game            | How to play                                                     |
+|-----------------|-----------------------------------------------------------------|
+| Guess           | Will the pet go left or right? Pick with the buttons or the Left/Right keys, then watch it choose. Five rounds |
+| Catch           | Food falls from the sky. Run the pet under it: hold Left/Right, hold a button, or hold a finger on the play area where it should go. Twelve foods, falling faster as you go |
+| Rock-Paper-Club | Pick ROCK, SCROLL or CLUB; the pet picks too. Rock breaks club, club tears scroll, scroll wraps rock. Ties are played again. Three rounds |
+| Whack-a-Rat     | Rats pop out of five holes, one above each button. Tap the hole or its button (or press 1–5) before it ducks back. Whacking an empty hole counts as a miss. Fifteen rats, quicker as you go |
+
+Every game is fun, and a better score is worth more: +10 Fun for a game with
+no hits, up to +25 for a perfect one (Playful pets get more). A game costs some
+Energy, Food and Clean, and burns off a little weight. Esc stops a game
+without cost.
+
 ### Training
-Play swaps the care buttons for a play menu: **PLAY** for a plain game, then a
-training drill for each of the pet's three stats. Each training button has a
-blue meter showing the stat, from 0 to 100. The menu works like the food menu
-(1–4, a tap or the highlight; P, Esc or a tap elsewhere closes it).
+Train swaps the care buttons for a training drill for each of the pet's three
+stats. Each drill button has a blue meter showing the stat, from 0 to 100. The
+menu works like the food menu (1–3, a tap or the highlight; R, Esc or a tap
+elsewhere closes it).
 
 A drill has three quick rounds, with a pip for each one above the pet:
 
@@ -285,7 +302,7 @@ Every session raises the stat a little, and each round won adds more: a
 perfect session gives about 7 points to a fresh teen or adult. Babies and
 elders learn at half speed, a species' talent trains half as fast again, and
 gains slow down as a stat nears 100. A session costs about as much Energy,
-Food and Clean as a game of Play (more for a Lazy pet), burns off the same
+Food and Clean as a game (more for a Lazy pet), burns off the same
 weight, and is worth a little Fun for each round won. A pet won't train when
 it's tired or sick. Esc stops a drill without cost.
 

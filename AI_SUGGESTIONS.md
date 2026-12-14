@@ -59,7 +59,7 @@ Add a **Weight** stat so overfeeding has a cost, as in the original Tamagotchi.
 
 *Done: Feed opens a menu of meat, fruit, sweets and a favourite for each species, and too much weight makes a pet chubby. Sweets give a tummy ache rather than weight gain alone.*
 
-### Mini-games for Play (M–L)
+### ~~Mini-games for Play (M–L)~~ ✅ Done
 Make Play an actual game instead of an instant boost:
 - **Guess the direction**: will the pet go left or right? (the Tamagotchi classic)
 - **Catch**: move the pet to catch falling food or coins
@@ -67,6 +67,10 @@ Make Play an actual game instead of an instant boost:
 - **Whack-a-Rat**: tap rats that pop out of holes
 
 Better scores give more Fun, and winning earns coins.
+
+*Done: Play opens a menu of the four games (`games.rs`), and training moved
+to its own Train button. Rock-Paper-Club is rock, scroll and club. Fun goes
+from +10 to +25 with the score. Not done: coins, which wait for the shop.*
 
 ### Discipline and attention calls (M)
 Sometimes the pet asks for attention when it doesn't really need anything
@@ -78,7 +82,7 @@ a better form. Missing real calls counts as a care mistake.
 Add RPG stats (Strength, Speed, Magic) that rise through training mini-games.
 This sets up battles (see Section 5) and makes the RPG-monster theme matter.
 
-*Done: Play opens a menu with three drills: Lift (timing), Dash (reaction) and Spell (memory). Each species has a talent in `species.txt`. Until battles exist, Strength makes effort cheaper, Speed makes the pet walk faster and Magic speeds healing. Two achievements reward training. Stats aren't kept in the graveyard yet.*
+*Done: Train opens a menu with three drills: Lift (timing), Dash (reaction) and Spell (memory). Each species has a talent in `species.txt`. Until battles exist, Strength makes effort cheaper, Speed makes the pet walk faster and Magic speeds healing. Two achievements reward training. Stats aren't kept in the graveyard yet.*
 
 ### ~~Mastery evolutions (L)~~ ✅ Done
 A second evolution during adulthood: an adult that trains a stat to 60

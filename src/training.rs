@@ -572,8 +572,8 @@ mod tests {
         let mut weak = pet("Orc");
         let mut strong = pet("Orc");
         strong.stats.strength = MAX_STAT;
-        weak.play();
-        strong.play();
+        weak.play(1, 1);
+        strong.play(1, 1);
         assert!(strong.energy > weak.energy);
     }
 

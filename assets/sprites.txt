@@ -327,7 +327,7 @@ oRRRwwwo
 ........
 
 # ---------------------------------------------------------------- training
-# 8x8: the Play menu's drills, and the four runes of the Spell drill.
+# 8x8: the Train menu's drills, and the four runes of the Spell drill.
 
 @ico_lift
 ........
@@ -398,6 +398,100 @@ okKKKKko
 .okkkko.
 okko.oko
 oo....oo
+
+# ---------------------------------------------------------------- games
+# 8x8: the Train button, the Play menu's games, Rock-Paper-Club's hands
+# (drawn facing right) and Whack-a-Rat's rat.
+
+@ico_train
+.....ooo
+....oIIo
+...oIIo.
+o.oIIo..
+ooIIo...
+.okko...
+okoooo..
+oo......
+
+@ico_guess
+..oooo..
+.oKkkko.
+okko.oko
+.oo.okko
+...okko.
+...ooo..
+...oko..
+...ooo..
+
+@ico_catch
+...oo...
+..orro..
+..orro..
+...oo...
+oooooooo
+oPpPpPpo
+.opPpPo.
+..oooo..
+
+@ico_duel
+oo....oo
+oPo..oPo
+.oPooPo.
+..oPPo..
+..oPPo..
+.opooPo.
+opo..opo
+oo....oo
+
+@ico_whack
+.oooooo.
+oPPPPPPo
+opppppPo
+.oooooo.
+...oPo..
+...oPo..
+...oPo..
+...ooo..
+
+@hand_rock
+........
+...ooo..
+..oGGGo.
+.oGGGggo
+oGGGgggo
+oGgggggo
+oggggggo
+.oooooo.
+
+@hand_scroll
+oooooooo
+ozyyyyzo
+.oyyyyo.
+.oyxxyo.
+.oyyyyo.
+.oyxyyo.
+ozyyyyzo
+oooooooo
+
+@hand_club
+....ooo.
+...oPPPo
+...oPpPo
+..opPPPo
+.opooo..
+opo.....
+oo......
+........
+
+@rat
+.o....o.
+oQo..oQo
+.oggggo.
+ogeggego
+oggggggo
+.oggqgo.
+.ogwwgo.
+..oooo..
 
 # ---------------------------------------------------------------- foods
 # 8x8, shown on the Feed menu's buttons and beside the pet as it eats.

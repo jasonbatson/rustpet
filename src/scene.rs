@@ -2,6 +2,7 @@
 
 use crate::art::{self, hex, text, text_centered, DrawOpts, PetSprite, View, VW};
 use crate::pet::{self, Pet, Phase, Reaction, Speed, Stage, TimeOfDay};
+use crate::games::{Game, Hand, Kind, Step as Turn, HOLES, REACH};
 use crate::scenery;
 use crate::training::{Drill, Stat, Step, LIFT_ZONE, ROUNDS, RUNES};
 use crate::ui::*;
@@ -60,7 +61,9 @@ pub fn care_need(pet: &Pet, button: usize) -> Option<(f32, bool)> {
         0 if pet.info().eats => Some((pet.hunger, pet.hunger < 25.0)),
         0 => None,
         1 => Some((pet.happy, pet.happy < 25.0)),
-        2 => Some((pet.hygiene, pet.hygiene < 25.0 || pet.poops + pet.messes > 0)),
+        // Training's stats show on the Train menu.
+        2 => None,
+        3 => Some((pet.hygiene, pet.hygiene < 25.0 || pet.poops + pet.messes > 0)),
         _ => Some((pet.health, pet.sick)),
     }
 }
@@ -175,6 +178,14 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 _ if !pet.asleep => dy = if (t * 2.5).sin() > 0.0 { -1.0 } else { 0.0 },
                 _ => {}
             }
+            // Guess: the pet looks this way and that, then picks a side.
+            if let Some(g) = ui.game.as_ref().filter(|g| g.kind == Kind::Guess) {
+                flip = match (g.step, g.guess) {
+                    (Turn::Show(_), Some((_, went_left))) => went_left,
+                    (Turn::Play, _) => (t * 3.0) as i32 % 2 == 0,
+                    _ => flip,
+                };
+            }
             let disguise = info.disguise.as_deref().filter(|_| pet.asleep || ui.disguised);
             let hidden = disguise.is_some();
             if hidden {
@@ -229,7 +240,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
             }
 
             // Thought bubble showing the most urgent need.
-            if ui.anim.is_none() && ui.drill.is_none() && !hidden {
+            if ui.anim.is_none() && ui.drill.is_none() && ui.game.is_none() && !hidden {
                 let need = need(pet);
                 if let Some(icon) = need {
                     if (t * 1.5).fract() < 0.7 {
@@ -296,6 +307,9 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     }
     if let Some(d) = &ui.drill {
         draw_drill(v, ui, d);
+    }
+    if let Some(g) = &ui.game {
+        draw_game(v, ui, g, pet);
     }
 
     // Keyboard cursor on the pet: gold corner brackets.
@@ -365,6 +379,8 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     // ------------------------------------------------------------ message
     let msg = if let Some(d) = &ui.drill {
         d.prompt()
+    } else if let Some(g) = &ui.game {
+        g.prompt()
     } else if let Some(menu) = ui.menu.filter(|_| ui.msg_t <= 0.0) {
         menu.prompt().to_string()
     } else if pet.phase == Phase::Dead && ui.msg_t <= 0.0 {
@@ -403,27 +419,40 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         drill_buttons(v, ui, d, mouse, t);
         return;
     }
-    for (i, &(label, icon, _, _)) in BUTTONS.iter().enumerate() {
+    if let Some(g) = &ui.game {
+        game_buttons(v, ui, g, mouse, t);
+        return;
+    }
+    let slots = ui.slots();
+    // `i` picks from whichever list is showing: the care buttons or a menu.
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..slots {
         let (label, icon, meter) = match ui.menu {
             Some(Menu::Food) => {
                 let food = pet::Food::ALL[i];
                 (food.label(pet.species), food.sprite(pet.species), None)
             }
-            Some(Menu::Play) => match play_choice(i) {
-                None => (BUTTONS[1].0, BUTTONS[1].1, care_need(pet, 1).map(|(v, now)| (v, bar_color(v), now))),
-                Some(stat) => {
-                    let (label, icon) = stat.drill();
-                    (label, icon, Some((pet.stats.get(stat), hex(STAT_BLUE), false)))
-                }
-            },
-            None => (label, icon, care_need(pet, i).map(|(v, now)| (v, bar_color(v), now))),
+            Some(Menu::Play) => {
+                let (label, icon) = Kind::ALL[i].button();
+                (label, icon, None)
+            }
+            Some(Menu::Train) => {
+                let stat = Stat::ALL[i];
+                let (label, icon) = stat.drill();
+                (label, icon, Some((pet.stats.get(stat), hex(STAT_BLUE), false)))
+            }
+            None => {
+                let (label, icon, _, _) = BUTTONS[i];
+                (label, icon, care_need(pet, i).map(|(v, now)| (v, bar_color(v), now)))
+            }
         };
         let (face, lit, edge) = match ui.menu {
             Some(Menu::Food) => (hex("4a3a33"), hex("66504a"), hex("3a2a25")),
-            Some(Menu::Play) => (hex("2f414a"), hex("455d6a"), hex("22313a")),
+            Some(Menu::Play) => (hex("2f4a36"), hex("456a4e"), hex("223a28")),
+            Some(Menu::Train) => (hex("2f414a"), hex("455d6a"), hex("22313a")),
             None => (hex("33334a"), hex("4a4a66"), hex("25253a")),
         };
-        let r = lay.button_rect(i);
+        let r = lay.slot_rect(i, slots);
         let focused = ui.focused(Target::Care(i));
         let hover = r.contains(mouse.into()) || focused;
         let urgent = meter.is_some_and(|(_, _, now)| now);
@@ -457,7 +486,7 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     }
 }
 
-/// Colour of the stat meters on the Play menu.
+/// Colour of the stat meters on the Train menu.
 const STAT_BLUE: &str = "5b8bd6";
 
 /// The Spell drill's runes: label, sprite and colour.
@@ -528,8 +557,7 @@ fn drill_buttons(v: &View, ui: &Ui, d: &Drill, mouse: (f32, f32), t: f32) {
     let m: Vec2 = mouse.into();
     let white = hex("f0f0f0");
     if d.stat != Stat::Magic {
-        let (first, last) = (lay.button_rect(0), lay.button_rect(BUTTONS.len() - 1));
-        let r = Rect::new(first.x, first.y, last.right() - first.x, first.h);
+        let r = lay.slot_rect(0, 1);
         let ready = d.step == Step::Play && (d.stat == Stat::Strength || d.go());
         let face = if ready && (t * 6.0).fract() < 0.5 { hex("4a4a66") } else { hex("33334a") };
         v.rect(r.x, r.y, r.w, r.h, if ready { hex("f2c94c") } else { hex("0d0d14") });
@@ -546,7 +574,7 @@ fn drill_buttons(v: &View, ui: &Ui, d: &Drill, mouse: (f32, f32), t: f32) {
     let lit = d.lit();
     let waiting = d.step == Step::Play && !d.showing();
     for (i, (label, sprite, col)) in RUNE_LOOKS.iter().enumerate() {
-        let r = lay.button_rect(i);
+        let r = lay.slot_rect(i, RUNES);
         let c = hex(col);
         let on = lit == Some(i);
         let hover = waiting && (r.contains(m) || ui.focused(Target::Care(i)));
@@ -563,5 +591,167 @@ fn drill_buttons(v: &View, ui: &Ui, d: &Drill, mouse: (f32, f32), t: f32) {
         art.draw(v, sprite, &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
         text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, if on { c } else { white });
         text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
+    }
+}
+
+/// A game's display in the play area: a pip for each round, or a clock-free
+/// tally; the falling food, the holes and rats, or the two hands; and the big
+/// word for how it went.
+fn draw_game(v: &View, ui: &Ui, g: &Game, pet: &Pet) {
+    let art = &ui.art;
+    let lay = ui.lay;
+    let ground = lay.ground_y();
+    let gold = hex("f2c94c");
+    let (green, red) = (hex("5fc45a"), hex("e0504a"));
+    let none = DrawOpts::default();
+
+    // Pips for the rounds.
+    if let Some(n) = g.kind.rounds() {
+        let y = BOOK_RECT.bottom() + 4.0;
+        let left = VW / 2.0 - (n as f32 * 8.0 - 2.0) / 2.0;
+        for i in 0..n {
+            let x = left + i as f32 * 8.0;
+            let c = match g.results.get(i) {
+                Some(true) => green,
+                Some(false) => red,
+                None if i == g.round() => gold,
+                None => hex("33334a"),
+            };
+            v.rect(x, y, 6.0, 6.0, hex("0d0d14"));
+            v.rect(x + 1.0, y + 1.0, 4.0, 4.0, c);
+        }
+    }
+
+    let cx = ui.pet_x.round();
+    match g.kind {
+        Kind::Guess => {
+            // Arrows either side of the pet; the one it went lights up.
+            let went = match g.step {
+                Turn::Show(_) => g.guess.map(|(_, left)| left),
+                _ => None,
+            };
+            for left in [true, false] {
+                let lit = went == Some(left);
+                let c = if lit { gold } else { hex("8a8aa0") };
+                let x = if left { cx - 44.0 } else { cx + 34.0 };
+                arrow(v, x, ground - 30.0, left, c);
+            }
+        }
+        Kind::Duel => {
+            // The player's hand left of the pet, the pet's to its right: a
+            // "?" until it shows.
+            let y = ground - 34.0;
+            let (lx, rx) = (cx - 54.0, cx + 30.0);
+            if let Some((mine, theirs)) = g.hands {
+                art.draw(v, mine.sprite(), &["common"], lx, y, 3.0, none);
+                art.draw(v, theirs.sprite(), &["common"], rx, y, 3.0, DrawOpts { flip: true, ..none });
+            } else {
+                let bob = if (get_time() * 4.0).sin() > 0.0 { -1.0 } else { 0.0 };
+                let big = v.sub(0.0, y + 4.0 + bob, 2.0);
+                text_centered(&big, "?", (lx + 12.0) / 2.0, 0.0, hex("c0c0d0"));
+                text_centered(&big, "?", (rx + 12.0) / 2.0, 0.0, hex("c0c0d0"));
+            }
+            text_centered(v, "YOU", lx + 12.0, ground + 2.0, hex("c0c0d0"));
+        }
+        Kind::Catch => {
+            // Food falls from under the icons to the pet's reach.
+            let (lo, hi) = lay.roam();
+            let (top, bottom) = (BOOK_RECT.bottom() + 4.0, ground - 30.0);
+            for d in &g.drops {
+                let x = lo + (hi - lo) * d.x - 8.0;
+                let y = top + (bottom - top) * d.y;
+                let sprite = pet::Food::ALL[d.food].sprite(pet.species);
+                art.draw(v, sprite, &["common"], x, y, 2.0, none);
+            }
+            // How far the pet reaches, on the ground.
+            let reach = (hi - lo) * REACH;
+            v.rect(cx - reach, ground + 1.0, reach * 2.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.25));
+        }
+        Kind::Whack => {
+            // A hole in the ground over each button, with a rat in it or not.
+            for (h, rat) in g.rats.iter().enumerate() {
+                let r = lay.slot_rect(h, HOLES);
+                let x = (r.x + r.w / 2.0).round();
+                let y = ground + 8.0;
+                v.rect(x - 9.0, y - 2.0, 18.0, 4.0, hex("1b1410"));
+                if *rat > 0.0 {
+                    art.draw(v, "rat", &["common"], x - 8.0, y - 15.0, 2.0, none);
+                }
+                // The near lip of the hole hides the rat's feet.
+                v.rect(x - 10.0, y + 1.0, 20.0, 3.0, hex("6b4a2e"));
+                v.rect(x - 8.0, y + 1.0, 16.0, 1.0, hex("8a6a44"));
+            }
+        }
+    }
+
+    // Big words over the pet.
+    if let Some((word, good)) = g.big() {
+        let big = v.sub(0.0, ground - 70.0, 2.0);
+        text_centered(&big, word, VW / 4.0, 0.0, if good { green } else { red });
+    }
+}
+
+/// A 7x7 arrow pointing left or right.
+fn arrow(v: &View, x: f32, y: f32, left: bool, c: Color) {
+    for i in 0..4 {
+        let col = if left { x + i as f32 } else { x + 6.0 - i as f32 };
+        v.rect(col, y + 3.0 - i as f32, 1.0, 1.0 + 2.0 * i as f32, c);
+    }
+    let shaft = if left { x + 4.0 } else { x };
+    v.rect(shaft, y + 2.0, 3.0, 3.0, c);
+}
+
+/// The buttons during a game: LEFT and RIGHT for Guess and Catch, the three
+/// hands for Rock-Paper-Club, and a mallet for each hole in Whack-a-Rat.
+fn game_buttons(v: &View, ui: &Ui, g: &Game, mouse: (f32, f32), t: f32) {
+    let art = &ui.art;
+    let lay = ui.lay;
+    let m: Vec2 = mouse.into();
+    let white = hex("f0f0f0");
+    let n = g.kind.choices();
+    let waiting = g.step == Turn::Play;
+    for i in 0..n {
+        let r = lay.slot_rect(i, n);
+        let focused = g.kind != Kind::Catch && ui.focused(Target::Care(i));
+        let held = g.kind == Kind::Catch && g.run == if i == 0 { -1.0 } else { 1.0 };
+        let hover = waiting && (r.contains(m) || focused || held);
+        let pulse = waiting && g.kind != Kind::Catch && (t * 3.0).fract() < 0.5;
+        let border = if focused {
+            hex("f2c94c")
+        } else if g.kind == Kind::Whack && g.rats[i] > 0.0 {
+            hex("e0504a")
+        } else {
+            hex("0d0d14")
+        };
+        let face = if hover {
+            hex("456a4e")
+        } else if pulse {
+            hex("36533f")
+        } else {
+            hex("2f4a36")
+        };
+        v.rect(r.x, r.y, r.w, r.h, border);
+        v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, face);
+        v.rect(r.x + 1.0, r.y + r.h - 3.0, r.w - 2.0, 2.0, hex("223a28"));
+        let label = match g.kind {
+            Kind::Guess | Kind::Catch => {
+                let left = i == 0;
+                arrow(v, r.x + (r.w - 7.0) / 2.0, r.y + 8.0, left, white);
+                if left { "LEFT" } else { "RIGHT" }
+            }
+            Kind::Duel => {
+                let hand = Hand::ALL[i];
+                art.draw(v, hand.sprite(), &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
+                hand.name()
+            }
+            Kind::Whack => {
+                art.draw(v, "ico_whack", &["common"], r.x + (r.w - 16.0) / 2.0, r.y + 4.0, 2.0, DrawOpts::default());
+                "BONK"
+            }
+        };
+        text_centered(v, label, r.x + r.w / 2.0, r.y + 22.0, white);
+        if g.kind != Kind::Catch {
+            text(v, &format!("{}", i + 1), r.x + 2.0, r.y + 2.0, hex("6a6a88"));
+        }
     }
 }

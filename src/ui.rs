@@ -2,8 +2,9 @@
 
 use crate::art::{Art, View, VH, VW};
 use crate::audio::{Audio, Sfx, Tune};
+use crate::games::{Cue, Game, Kind};
 use crate::journal::Journal;
-use crate::pet::{Pet, Phase, Reaction, Stage};
+use crate::pet::{Food, Pet, Phase, Reaction, Stage};
 use crate::scene::need;
 use crate::scenery;
 use crate::training::{Beat, Drill, Stat, ROUNDS};
@@ -24,14 +25,15 @@ pub const SCENE_Y: f32 = 50.0;
 pub const GROUND_Y: f32 = 134.0;
 pub const MSG_Y: f32 = 153.0;
 pub const BTN_Y: f32 = 162.0;
-pub const BTN_W: f32 = 39.0;
 pub const BTN_H: f32 = 36.0;
 
-pub const BUTTONS: [(&str, &str, KeyCode, KeyCode); 4] = [
+/// The care buttons: label, icon, number key and letter key.
+pub const BUTTONS: [(&str, &str, KeyCode, KeyCode); 5] = [
     ("FEED", "ico_feed", KeyCode::Key1, KeyCode::F),
     ("PLAY", "ico_play", KeyCode::Key2, KeyCode::P),
-    ("CLEAN", "ico_clean", KeyCode::Key3, KeyCode::C),
-    ("MEDS", "ico_meds", KeyCode::Key4, KeyCode::M),
+    ("TRAIN", "ico_train", KeyCode::Key3, KeyCode::R),
+    ("CLEAN", "ico_clean", KeyCode::Key4, KeyCode::C),
+    ("MEDS", "ico_meds", KeyCode::Key5, KeyCode::M),
 ];
 
 /// Seconds a menu stays open without a choice.
@@ -136,8 +138,13 @@ impl Layout {
         (self.x0 + 36.0, self.x1 - 52.0)
     }
 
-    pub fn button_rect(&self, i: usize) -> Rect {
-        Rect::new(1.0 + i as f32 * (BTN_W + 1.0), BTN_Y + self.extra(), BTN_W, BTN_H)
+    /// The `i`th of `n` buttons sharing the care buttons' row: a menu's
+    /// choices, or a game's.
+    pub fn slot_rect(&self, i: usize, n: usize) -> Rect {
+        let span = VW - 1.0;
+        let w = ((span - (n - 1) as f32) / n as f32).floor();
+        let left = 1.0 + ((span - (n as f32 * (w + 1.0) - 1.0)) / 2.0).floor();
+        Rect::new(left + i as f32 * (w + 1.0), BTN_Y + self.extra(), w, BTN_H)
     }
 
     /// Where the pet can be clicked or tapped.
@@ -156,8 +163,10 @@ impl Layout {
 pub enum Menu {
     /// From Feed: the foods, `Food::ALL`.
     Food,
-    /// From Play: a plain game, then a drill for each of `Stat::ALL`.
+    /// From Play: the games, `Kind::ALL`.
     Play,
+    /// From Train: a drill for each of `Stat::ALL`.
+    Train,
 }
 
 impl Menu {
@@ -166,6 +175,16 @@ impl Menu {
         match self {
             Menu::Food => 0,
             Menu::Play => 1,
+            Menu::Train => 2,
+        }
+    }
+
+    /// How many choices it has.
+    pub fn len(self) -> usize {
+        match self {
+            Menu::Food => Food::ALL.len(),
+            Menu::Play => Kind::ALL.len(),
+            Menu::Train => Stat::ALL.len(),
         }
     }
 
@@ -173,14 +192,10 @@ impl Menu {
     pub fn prompt(self) -> &'static str {
         match self {
             Menu::Food => "PICK A FOOD",
-            Menu::Play => "PLAY, OR TRAIN A STAT",
+            Menu::Play => "PICK A GAME",
+            Menu::Train => "TRAIN A STAT",
         }
     }
-}
-
-/// What the Play menu's `i`th button does: a plain game (None) or a drill.
-pub fn play_choice(i: usize) -> Option<Stat> {
-    i.checked_sub(1).map(|k| Stat::ALL[k])
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -264,6 +279,8 @@ pub struct Ui {
     pub menu_t: f32,
     /// The training drill being played, if any.
     pub drill: Option<Drill>,
+    /// The game from the Play menu being played, if any.
+    pub game: Option<Game>,
     /// The food being eaten in the `Ate` animation.
     pub eating: &'static str,
     /// Whether the pet was chubby last frame, to announce changes.
@@ -285,6 +302,52 @@ impl Ui {
     pub fn open_menu(&mut self, menu: Menu) {
         self.menu = Some(menu);
         self.menu_t = MENU_TIME;
+    }
+
+    /// How many buttons the care buttons' row has now: the care buttons, or
+    /// an open menu's choices.
+    pub fn slots(&self) -> usize {
+        self.menu.map_or(BUTTONS.len(), |m| m.len())
+    }
+
+    /// Start a game from the Play menu.
+    pub fn start_game(&mut self, kind: Kind) {
+        self.game = Some(Game::new(kind));
+        self.anim = None;
+        self.reveal();
+        self.audio.play(Sfx::Click);
+        // The cursor picks from the game's buttons.
+        if self.cursor >= kind.choices() {
+            self.cursor = 0;
+        }
+    }
+
+    /// Play the sound for something that happened in a game, and show it.
+    pub fn cue(&mut self, cue: Cue) {
+        let (x, y) = (self.pet_x, self.lay.ground_y() - 40.0);
+        match cue {
+            Cue::Pop => self.audio.play(Sfx::Tap),
+            Cue::Hit => {
+                self.audio.play(Sfx::Hit);
+                for i in 0..3 {
+                    self.spawn("sparkle", x - 10.0 + i as f32 * 8.0, y, gen_range(-6.0, 6.0), -16.0, 0.8);
+                }
+            }
+            Cue::Whack(hole) => {
+                self.audio.play(Sfx::Hit);
+                let r = self.lay.slot_rect(hole, crate::games::HOLES);
+                let hx = r.x + r.w / 2.0 - 3.0;
+                for i in 0..3 {
+                    self.spawn("sparkle", hx - 6.0 + i as f32 * 6.0, self.lay.ground_y() - 6.0, gen_range(-8.0, 8.0), -20.0, 0.6);
+                }
+            }
+            Cue::Miss => {
+                self.audio.play(Sfx::Refuse);
+                self.spawn("sweat", x + 14.0, y + 4.0, 3.0, -4.0, 1.0);
+            }
+            Cue::Tie => self.audio.play(Sfx::Click),
+            Cue::Done => {}
+        }
     }
 
     /// Start a training drill.
@@ -431,6 +494,35 @@ pub fn tick_drill(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, dt: f32) {
     }
 }
 
+/// Run the game from the Play menu for `dt` seconds, and when it's over,
+/// play with the pet for its score.
+pub fn tick_game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, dt: f32) {
+    let Some(game) = ui.game.as_mut() else { return };
+    // Falling asleep (or worse) ends it; the event says why.
+    if pet.phase != Phase::Alive || pet.asleep {
+        ui.game = None;
+        return;
+    }
+    let cues = game.update(dt);
+    let score = game.score();
+    for c in cues {
+        ui.cue(c);
+    }
+    if let Some((hits, of)) = score {
+        ui.game = None;
+        let result = pet.play(hits, of);
+        if result.1 == Reaction::Played {
+            journal.counts.played += 1;
+            journal.save();
+            if hits >= of {
+                ui.burst("sparkle", 12);
+            }
+        }
+        ui.react(result);
+        pet.save();
+    }
+}
+
 /// Change the selected row on the settings screen.
 pub fn change_setting(ui: &mut Ui, journal: &mut Journal) {
     match ui.page_cursor {
@@ -506,7 +598,7 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
     let stationary = alive && pet.info().stationary();
 
     // Mimics flip between showing themselves and hiding as a chest.
-    let busy = ui.anim.is_some() || ui.drill.is_some();
+    let busy = ui.anim.is_some() || ui.drill.is_some() || ui.game.is_some();
     if stationary && !pet.asleep && !busy {
         ui.disguise_t -= dt;
         if ui.disguise_t <= 0.0 {
@@ -521,12 +613,26 @@ pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {
         ui.disguised = false;
     }
 
-    // Idle wandering.
+    // Idle wandering, or playing a game: running after food in Catch, and
+    // coming to the middle for the others.
+    let (lo, hi) = ui.lay.roam();
+    let game = ui.game.as_ref().filter(|_| alive && !stationary);
     if stationary {
         ui.pet_x = VW / 2.0;
+    } else if let Some(g) = game.filter(|g| g.kind == Kind::Catch) {
+        ui.pet_x = lo + (hi - lo) * g.x;
+        if g.run != 0.0 {
+            ui.face_left = g.run < 0.0;
+        }
+    } else if game.is_some() {
+        let to = VW / 2.0 - ui.pet_x;
+        if to.abs() >= 1.0 {
+            ui.face_left = to < 0.0;
+            ui.pet_x += to.signum() * (40.0 * dt).min(to.abs());
+        }
+        ui.target_x = ui.pet_x;
     } else if alive && !pet.asleep && !busy {
         // Stay in the play area when the window shrinks.
-        let (lo, hi) = ui.lay.roam();
         ui.target_x = ui.target_x.clamp(lo, hi);
         if ui.walk_pause > 0.0 {
             ui.walk_pause -= dt;
@@ -593,19 +699,34 @@ mod tests {
         // The smallest screen is the original layout.
         let small = Layout::SMALL;
         assert_eq!(small.ground_y(), GROUND_Y);
-        assert_eq!(small.button_rect(0), Rect::new(1.0, BTN_Y, BTN_W, BTN_H));
+        assert_eq!(small.slot_rect(0, BUTTONS.len()), Rect::new(1.0, BTN_Y, 31.0, BTN_H));
         assert_eq!(small.scene_y() + scenery::H, PLAY_Y + PLAY_H, "the scene's design sits at the bottom");
         assert_eq!(small.scene_area().y0, PLAY_Y - SCENE_Y, "and reaches up to the header");
 
         // A tall phone: the buttons stay at the bottom, and the play area
         // takes the extra height.
         let tall = Layout { x0: -4.0, x1: 164.0, h: 374.0 };
-        let last = tall.button_rect(BUTTONS.len() - 1);
+        let last = tall.slot_rect(BUTTONS.len() - 1, BUTTONS.len());
         assert_eq!(tall.h - last.bottom(), VH - (BTN_Y + BTN_H));
         assert!(last.right() <= VW, "buttons stay in the column");
         assert_eq!(PLAY_Y + tall.play_h(), MSG_Y + tall.extra() - 3.0);
         assert_eq!(tall.ground_y() - (PLAY_Y + tall.play_h()), GROUND_Y - (PLAY_Y + PLAY_H));
         let (lo, hi) = tall.roam();
         assert!(lo < hi);
+    }
+
+    #[test]
+    fn slots_fill_the_row() {
+        let lay = Layout::SMALL;
+        for n in 1..=BUTTONS.len() {
+            let (first, last) = (lay.slot_rect(0, n), lay.slot_rect(n - 1, n));
+            assert!(first.x >= 1.0 && last.right() <= VW, "{n} buttons stay in the column");
+            assert!(VW - 1.0 - (last.right() - first.x) < n as f32, "{n} buttons fill the row");
+            for i in 1..n {
+                assert_eq!(lay.slot_rect(i, n).x, lay.slot_rect(i - 1, n).right() + 1.0, "1px gaps");
+            }
+        }
+        // Four buttons are the old care buttons.
+        assert_eq!(lay.slot_rect(3, 4), Rect::new(121.0, BTN_Y, 39.0, BTN_H));
     }
 }

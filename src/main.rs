@@ -5,6 +5,7 @@
 mod art;
 mod audio;
 mod achievements;
+mod games;
 mod input;
 mod journal;
 mod scene;
@@ -138,6 +139,7 @@ async fn main() {
         clock_ahead: 0.0,
         menu: None,
         drill: None,
+        game: None,
         menu_t: 0.0,
         eating: "meat",
         chubby: None,
@@ -226,8 +228,9 @@ async fn main() {
         for _ in 0..speed.time_scale() {
             pet.tick(dt, &mut events);
         }
-        // Drills run in real time, whatever the game speed.
+        // Drills and games run in real time, whatever the game speed.
         ui::tick_drill(&mut ui, &mut pet, &mut journal, dt);
+        ui::tick_game(&mut ui, &mut pet, &mut journal, dt);
         for e in events.drain(..) {
             ui.audio.play(match e {
                 Event::Hatched => Sfx::Hatch,

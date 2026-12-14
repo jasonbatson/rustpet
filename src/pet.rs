@@ -873,23 +873,40 @@ impl Pet {
         (msg, Reaction::Ate)
     }
 
-    pub fn play(&mut self) -> (String, Reaction) {
-        if let Err(e) = self.awake_check() {
-            return e;
-        }
+    /// Whether the pet is up for a game, or what it says if not.
+    pub fn can_play(&self) -> Result<(), (String, Reaction)> {
+        self.awake_check()?;
         if self.energy < 15.0 {
-            return ("Too tired to play...".into(), Reaction::Refused);
+            return Err(("Too tired to play...".into(), Reaction::Refused));
         }
         if self.sick {
-            return ("Too sick to play...".into(), Reaction::Refused);
+            return Err(("Too sick to play...".into(), Reaction::Refused));
         }
-        let fun = if self.has(Trait::Playful) { 35.0 } else { 25.0 };
+        Ok(())
+    }
+
+    /// Finish a game from the Play menu in which the player scored `hits`
+    /// out of `of`. Any game is fun; a better score is worth more, up to
+    /// 25 Fun (35 for a Playful pet) for a perfect one.
+    pub fn play(&mut self, hits: usize, of: usize) -> (String, Reaction) {
+        if let Err(e) = self.can_play() {
+            return e;
+        }
+        let score = if of == 0 { 0.0 } else { hits.min(of) as f32 / of as f32 };
+        let best = if self.has(Trait::Playful) { 35.0 } else { 25.0 };
         let cost = if self.has(Trait::Lazy) { 15.0 } else { 10.0 };
-        self.spend(cost * self.stats.effort(), fun);
+        self.spend(cost * self.stats.effort(), best * (0.4 + 0.6 * score));
         if self.form.is_none() {
             self.plays += 1;
         }
-        ("Wheee!".into(), Reaction::Played)
+        let msg = if hits >= of {
+            "Perfect game! Wheee!".to_string()
+        } else if score >= 0.5 {
+            format!("You won, {hits}/{of}! Wheee!")
+        } else {
+            format!("{hits}/{of}. Fun anyway!")
+        };
+        (msg, Reaction::Played)
     }
 
     /// The cost of a game or a training session: `energy`, and a little
@@ -966,7 +983,7 @@ mod tests {
             if let Some(n) = play_every {
                 if s % n == 0 {
                     p.energy = 100.0;
-                    p.play();
+                    p.play(1, 1);
                 }
             }
         }
@@ -1349,7 +1366,7 @@ mod tests {
         let mut p = as_species(Species::named("Goblin"));
         p.personality = Some(Trait::Playful);
         p.happy = 50.0;
-        p.play();
+        p.play(1, 1);
         assert_eq!(p.happy, 85.0);
     }
 
@@ -1438,7 +1455,7 @@ mod tests {
         p.asleep = false;
         p.sick = false; // likely, from being chubby
         let before = p.weight;
-        p.play();
+        p.play(1, 1);
         assert_eq!(p.weight, before - PLAY_BURN);
     }
 
