@@ -8,7 +8,8 @@
 #             adult forms are "<sprite>_common", "_neglected", "_playful" and
 #             "_good". A form with no look uses the plain sprite.
 #             Defaults to the id in lower case.
-#   weight    Relative chance of hatching. The built-in ones add up to 100.
+#   weight    Relative chance of hatching. The built-in ones that aren't
+#             secret add up to 100.
 #                                                                  (required)
 #   blurb     One line for the bestiary.                           (required)
 #   names     Pet names to pick from, separated by spaces.         (required)
@@ -31,6 +32,14 @@
 #   scene     Background unlocked by hatching it: a built-in scenery kind
 #             (meadow cave swamp mine war_camp crypt inferno grove bridge
 #             vault peak), its name, then "|" and a short label.
+#   unlock    Makes it a secret species, which only hatches once this is
+#             met. One of:
+#               graves <n>      n monsters in the graveyard
+#               species <n>     n different species hatched
+#               weather <kind>  the egg hatches in that weather (clear,
+#                               cloudy, rain, storm or snow)
+#             The first egg that can hatch a secret species always does;
+#             after that it joins the others, by weight.
 #   flags     Any of:
 #               never_eats    needs no food
 #               pranks        sometimes knocks things over
@@ -198,3 +207,52 @@ regen    1.5
 talent   strength speed magic
 scene    peak Dragon's Peak | Peak
 flags    never_sick
+
+# ---------------------------------------------------------------- secret
+# These only hatch once their unlock is met (see "unlock" above).
+
+@Wraith
+name     Wraith
+weight   6
+blurb    Lonely, and grows faster at night
+names    Wisp Hollow Gloam Murk Shiver Vesper
+forms    Wraith King | Shade | Poltergeist
+masters  Revenant | Phantom | Lantern Wraith
+treat    CANDLE food_candle
+hunger   0.6
+boredom  1.4
+dirt     0.6
+talent   magic
+flags    night_growth
+unlock   graves 5
+
+@Golem
+name     Golem
+weight   5
+blurb    Never sick, but slow to heal
+names    Cobble Flint Basalt Pebble Tor Slab
+forms    Ancient Golem | Rubble Golem | Clay Golem
+masters  Siege Golem | Clockwork Golem | Crystal Golem
+treat    ORE food_ore
+hunger   0.8
+boredom  1.3
+tire     0.7
+regen    0.7
+talent   strength
+flags    never_sick
+unlock   species 9
+
+@Storm
+name     Storm Elemental
+sprite   storm
+weight   20
+blurb    Born in a thunderstorm
+names    Zap Gust Nimbus Bolt Squall Flash
+forms    Tempest King | Smog | Sunshower
+masters  Thunderhead | Cyclone | Aurora
+treat    HAIL food_hail
+boredom  1.1
+tire     1.2
+talent   speed
+flags    loves_rain
+unlock   weather storm

@@ -236,7 +236,7 @@ pub fn draw_bestiary(
             hover = Some(if known {
                 format!("{} - {}", info.name, info.blurb)
             } else {
-                "??? - Not hatched yet".to_string()
+                format!("??? - {}", j.unlock_hint(s))
             });
         }
 
@@ -475,6 +475,7 @@ mod tests {
             assert!(24.0 + bestiary_per_page(h) as f32 * 16.0 <= foot, "bestiary at {h}");
         }
         assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
-        assert!(bestiary_per_page(200.0) >= Species::count(), "the built-in species fit without scrolling");
+        let open = Species::all().filter(|s| s.info().unlock.is_none()).count();
+        assert!(bestiary_per_page(200.0) >= open, "the species that aren't secret fit without scrolling");
     }
 }

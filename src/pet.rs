@@ -3,7 +3,7 @@
 
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
-pub use crate::species::{Species, SpeciesInfo};
+pub use crate::species::{Nest, Species, SpeciesInfo};
 use crate::training::{Stat, Stats, MASTERY};
 use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -332,6 +332,9 @@ pub struct Pet {
     /// The game speed setting, set from the journal.
     #[serde(skip)]
     pub speed: Speed,
+    /// Which species the egg can hatch into, set from the journal.
+    #[serde(skip)]
+    pub nest: Nest,
     /// True while catching up on time the game was closed; slows decay.
     #[serde(skip)]
     pub offline: bool,
@@ -492,6 +495,7 @@ impl Pet {
             weather: Weather::Clear,
             sheltered: false,
             speed: Speed::Normal,
+            nest: Nest::default(),
             offline: false,
             clean_streak: 0.0,
             death: None,
@@ -559,7 +563,7 @@ impl Pet {
     }
 
     fn hatch(&mut self) {
-        self.species = Species::random();
+        self.species = self.nest.pick(self.weather);
         let names = &self.info().names;
         self.name = names[gen_range(0, names.len())].clone();
         self.phase = Phase::Alive;

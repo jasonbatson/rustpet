@@ -6,8 +6,10 @@
 
 use crate::art::Art;
 use crate::training::Stat;
+use crate::weather::Weather;
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::OnceLock;
 
@@ -18,6 +20,87 @@ pub const SCENE_KINDS: [&str; 11] = [
     "meadow", "cave", "swamp", "mine", "war_camp", "crypt", "inferno", "grove", "bridge", "vault",
     "peak",
 ];
+
+/// What a secret species needs before it can hatch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unlock {
+    /// At least this many monsters in the graveyard.
+    Graves(usize),
+    /// At least this many different species hatched.
+    Species(usize),
+    /// Only hatches in this weather; the first such egg is certain to.
+    Weather(Weather),
+}
+
+impl Unlock {
+    /// How to unlock it, for the bestiary: "bury 5 monsters".
+    pub fn hint(self) -> String {
+        match self {
+            Unlock::Graves(n) => format!("bury {n} monsters"),
+            Unlock::Species(n) => format!("hatch {n} kinds of monster"),
+            Unlock::Weather(w) => format!(
+                "hatch an egg {}",
+                match w {
+                    Weather::Clear => "on a clear day",
+                    Weather::Cloudy => "on a cloudy day",
+                    Weather::Rain => "in the rain",
+                    Weather::Storm => "in a storm",
+                    Weather::Snow => "in the snow",
+                }
+            ),
+        }
+    }
+
+    fn parse(value: &str) -> Result<Unlock, String> {
+        let toks: Vec<&str> = value.split_whitespace().collect();
+        let count = |n: &str| n.parse::<usize>().map_err(|_| "expected a whole number".to_string());
+        match toks.as_slice() {
+            ["graves", n] => count(n).map(Unlock::Graves),
+            ["species", n] => count(n).map(Unlock::Species),
+            ["weather", w] => {
+                let w = match *w {
+                    "clear" => Weather::Clear,
+                    "cloudy" => Weather::Cloudy,
+                    "rain" => Weather::Rain,
+                    "storm" => Weather::Storm,
+                    "snow" => Weather::Snow,
+                    other => return Err(format!("unknown weather '{other}'")),
+                };
+                Ok(Unlock::Weather(w))
+            }
+            _ => Err("expected 'graves <n>', 'species <n>' or 'weather <kind>'".into()),
+        }
+    }
+}
+
+/// Which species an egg can hatch into, worked out from the journal.
+#[derive(Clone, Debug, Default)]
+pub struct Nest {
+    /// Secret species whose unlock has been earned.
+    pub open: BTreeSet<Species>,
+    /// Secret species that have never hatched. An egg that can hatch one of
+    /// these always does, so an unlock is never left to chance.
+    pub new: Vec<Species>,
+}
+
+impl Nest {
+    /// Whether `s` can hatch from an egg that hatches in `weather`.
+    pub fn can_hatch(&self, s: Species, weather: Weather) -> bool {
+        match s.info().unlock {
+            None => true,
+            Some(Unlock::Weather(w)) => w == weather,
+            Some(_) => self.open.contains(&s),
+        }
+    }
+
+    /// The species for an egg hatching in `weather`.
+    pub fn pick(&self, weather: Weather) -> Species {
+        if let Some(&s) = self.new.iter().find(|&&s| self.can_hatch(s, weather)) {
+            return s;
+        }
+        Species::random_where(|s| self.can_hatch(s, weather))
+    }
+}
 
 /// The background a species unlocks.
 #[derive(Clone, Debug)]
@@ -70,6 +153,8 @@ pub struct SpeciesInfo {
     pub scene: Option<SceneInfo>,
     /// Stats it trains faster.
     pub talents: Vec<Stat>,
+    /// A secret species: what it takes before it can hatch.
+    pub unlock: Option<Unlock>,
 }
 
 impl SpeciesInfo {
@@ -170,6 +255,7 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
                     .collect::<Result<_, _>>()?;
             }
             "disguise" => info.disguise = Some(value.to_string()),
+            "unlock" => info.unlock = Some(Unlock::parse(value).map_err(|e| err(&e))?),
             "scene" => {
                 let (kind, rest) = value.split_once(char::is_whitespace).ok_or_else(|| err("expected a kind and a name"))?;
                 let (name, label) = rest.split_once('|').ok_or_else(|| err("expected 'name | label'"))?;
@@ -231,6 +317,7 @@ fn blank(id: &str) -> SpeciesInfo {
         treat: (String::new(), String::new()),
         scene: None,
         talents: Vec::new(),
+        unlock: None,
     }
 }
 
@@ -316,6 +403,9 @@ impl Species {
     }
 
     pub fn rarity(self) -> &'static str {
+        if self.info().unlock.is_some() {
+            return "Secret";
+        }
         match self.info().weight {
             w if w >= 15 => "Common",
             w if w >= 8 => "Uncommon",
@@ -325,10 +415,12 @@ impl Species {
         }
     }
 
-    pub fn random() -> Species {
-        let total: u32 = Species::all().map(|s| s.info().weight).sum();
+    /// A species picked by weight from those `ok` allows.
+    pub fn random_where(ok: impl Fn(Species) -> bool) -> Species {
+        let pool: Vec<Species> = Species::all().filter(|&s| ok(s)).collect();
+        let total: u32 = pool.iter().map(|s| s.info().weight).sum();
         let mut roll = gen_range(0, total.max(1));
-        for s in Species::all() {
+        for s in pool {
             let w = s.info().weight;
             if roll < w {
                 return s;
@@ -369,7 +461,7 @@ mod tests {
     #[test]
     fn builtin_species_load() {
         let list = builtin();
-        assert_eq!(list.len(), 10);
+        assert_eq!(list.len(), 13);
         let goblin = &list[0];
         assert_eq!((goblin.id.as_str(), goblin.name.as_str(), goblin.sprite.as_str()), ("Goblin", "Goblin", "goblin"));
         assert_eq!(goblin.boredom, 1.4);
@@ -381,11 +473,17 @@ mod tests {
         assert_eq!(dragon.name, "Baby Dragon");
         assert!(dragon.never_sick && dragon.eats);
         assert_eq!(dragon.scene.as_ref().unwrap().name, "Dragon's Peak");
+        let secret: Vec<_> = list.iter().filter_map(|s| s.unlock.map(|u| (s.id.as_str(), u))).collect();
+        assert_eq!(
+            secret,
+            [("Wraith", Unlock::Graves(5)), ("Golem", Unlock::Species(9)), ("Storm", Unlock::Weather(Weather::Storm))]
+        );
     }
 
     #[test]
     fn species_weights_add_to_100() {
-        assert_eq!(builtin().iter().map(|s| s.weight).sum::<u32>(), 100);
+        let open = builtin().into_iter().filter(|s| s.unlock.is_none());
+        assert_eq!(open.map(|s| s.weight).sum::<u32>(), 100);
     }
 
     #[test]
@@ -414,6 +512,35 @@ mod tests {
                           forms A | B | C\ntreat GEM food_gem\nflags pranks loves_rain\n";
 
     #[test]
+    fn unlocks_parse_and_explain_themselves() {
+        let w = parse(&format!("{WYVERN}unlock weather snow\n")).unwrap();
+        assert_eq!(w[0].unlock, Some(Unlock::Weather(Weather::Snow)));
+        assert_eq!(Unlock::Graves(5).hint(), "bury 5 monsters");
+        assert_eq!(Unlock::Weather(Weather::Storm).hint(), "hatch an egg in a storm");
+    }
+
+    #[test]
+    fn eggs_hatch_only_what_is_unlocked() {
+        let (wraith, golem, storm) = (Species::named("Wraith"), Species::named("Golem"), Species::named("Storm"));
+        let fresh = Nest { open: BTreeSet::new(), new: vec![wraith, golem, storm] };
+        for _ in 0..500 {
+            assert!(fresh.pick(Weather::Clear).info().unlock.is_none());
+        }
+        // The first storm hatch is certain to be a Storm Elemental.
+        assert_eq!(fresh.pick(Weather::Storm), storm);
+        // An earned unlock that hasn't hatched yet comes next, in any weather.
+        let earned = Nest { open: BTreeSet::from([golem]), new: vec![wraith, golem, storm] };
+        assert_eq!(earned.pick(Weather::Clear), golem);
+        // Once hatched it joins the pool by weight; still-locked ones stay out.
+        let later = Nest { open: BTreeSet::from([golem]), new: vec![wraith] };
+        for _ in 0..500 {
+            let s = later.pick(Weather::Rain);
+            assert!(s != wraith && s != storm);
+        }
+        assert!(later.can_hatch(golem, Weather::Clear) && later.can_hatch(storm, Weather::Storm));
+    }
+
+    #[test]
     fn every_mastery_form_has_its_own_body() {
         let art = Art::builtin();
         for info in builtin() {
@@ -434,9 +561,9 @@ mod tests {
              @Ghost\nname Ghost\nweight 5\nblurb Boo\nnames Casper\nforms A | B | C\ntreat GEM food_gem\n"
         );
         merge(&mut list, parse(&mod_src).unwrap(), &art);
-        assert_eq!(list.len(), 11, "the Ghost has no sprite, so is left out");
+        assert_eq!(list.len(), 14, "the Ghost has no sprite, so is left out");
         assert_eq!(list[0].name, "Hobgoblin", "replaced in place");
-        let w = &list[10];
+        let w = &list[13];
         assert_eq!((w.id.as_str(), w.sprite.as_str(), w.weight), ("Wyvern", "dragon", 5));
         assert!(w.pranks && w.loves_rain && !w.feels_cold && w.eats);
         assert!(w.scene.is_none());
@@ -460,6 +587,9 @@ mod tests {
         assert!(bad(&format!("{WYVERN}flags flying")).contains("unknown flag 'flying'"));
         assert!(bad(&format!("{WYVERN}scene castle Castle | Keep")).contains("unknown scenery kind"));
         assert!(bad(&format!("{WYVERN}colour red")).contains("unknown key 'colour'"));
+        assert!(bad(&format!("{WYVERN}unlock graves many")).contains("expected a whole number"));
+        assert!(bad(&format!("{WYVERN}unlock weather fog")).contains("unknown weather 'fog'"));
+        assert!(bad(&format!("{WYVERN}unlock luck")).contains("expected 'graves <n>'"));
         assert!(bad(&format!("{WYVERN}\n{WYVERN}")).contains("defined twice"));
     }
 }

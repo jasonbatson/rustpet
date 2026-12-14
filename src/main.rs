@@ -145,7 +145,7 @@ async fn main() {
         chubby: None,
     };
 
-    let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed) {
+    let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed, journal.nest()) {
         Ok((mut p, away)) => {
             if p.phase == Phase::Dead {
                 ui.say("Your pet passed on while you were away...");
@@ -200,6 +200,7 @@ async fn main() {
         // ------------------------------------------------------------ simulate
         pet.speed = speed;
         pet.sheltered = !scenery::outdoors(journal.scene());
+        pet.nest = journal.nest();
 
         // The game stops running while an Android app is in the background
         // (or a laptop sleeps), and a frame's time step is capped, so catch up
@@ -249,6 +250,9 @@ async fn main() {
                     if pet.shiny {
                         ui.say(format!("A SHINY {}! Meet {}!", pet.info().name, pet.name));
                         ui.burst("sparkle", 16);
+                    } else if pet.info().unlock.is_some() {
+                        ui.say(format!("A secret {}! Meet {}!", pet.info().name, pet.name));
+                        ui.burst("sparkle", 12);
                     } else {
                         ui.say(format!("It's a {}! Meet {}!", pet.info().name, pet.name));
                     }
@@ -303,6 +307,14 @@ async fn main() {
             if new_species {
                 ui.scene_glow = 8.0;
             }
+        }
+
+        // A secret species unlocked: the next egg to hatch holds it.
+        if !journal.unlock().is_empty() {
+            journal.save();
+            ui.book_glow = 8.0;
+            ui.say("Something stirs... a secret egg!");
+            ui.audio.play(Sfx::Evolve);
         }
 
         let unlocked = journal.award(&pet);

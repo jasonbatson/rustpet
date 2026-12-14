@@ -43,6 +43,50 @@ palette system already supports this.
 Roll one trait at hatch time, such as Glutton, Lazy, Playful or Neat, on top of
 the species temperament. Two Goblins would then behave differently.
 
+### ~~Secret monsters (M)~~ ✅ Done
+Some monsters only hatch after an unlock condition, which gives long-term
+players new goals. An `unlock` key in `species.txt` (also for mods) takes
+`graves <n>`, `species <n>` or `weather <kind>`. Locked species show as `???`
+in the bestiary with a hint on how to unlock them. When one unlocks, the game
+says so and the next egg is certain to hold it.
+
+*Done: **Wraith** (bury 5 monsters), **Golem** (hatch 9 different species)
+and **Storm Elemental** (hatch an egg during a storm), each with four adult
+forms, three mastery forms, a shiny palette and a favourite food. The Golem
+asks for any 9 species, not "all 9 non-legendary" ones as first suggested.*
+
+### More secret monsters (S each)
+The `unlock` key makes more of these cheap. Ideas, by kind of condition:
+- **Collection**: a **Gem Sprite** for seeing 3 shinies, a **Doppelganger**
+  for reaching 20 forms. Each needs a new condition kind (`shinies <n>`,
+  `forms <n>`).
+- **Graveyard and legacy**: a **Phoenix** for a pet that dies of old age at
+  full Health (rebirth), a clingy ghost for a pet that died of loneliness.
+  These need a condition on how a pet died (`death old_age` and so on).
+- **Mastery**: a **Minotaur** for Strength mastery on 3 species, a
+  **Familiar** (floating cat or owl) for Magic mastery on 3, and a top-tier
+  monster for the Grand Master achievement.
+- **More hatch conditions**: a **Yeti** for hatching in winter snow (a
+  `weather snow` unlock works today), a **Will-o'-wisp** for hatching at night
+  (needs a time-of-day condition).
+- **Care counters**: a **Glutton** blob for 500 lifetime feeds, a **Dust
+  Bunny** for 200 clean-ups.
+
+### Secret monster polish (S–M)
+- **Egg hints**: while you warm an egg that could hatch a secret monster, show
+  a sign ("The egg crackles with static..." during a storm), so a hatch
+  condition doesn't feel random.
+- **A secret egg sprite**: a different egg when the next hatch is certain to
+  be a newly unlocked monster.
+- **Backgrounds** for the Wraith, Golem and Storm Elemental. Backgrounds are
+  drawn in code (`scenery.rs`), so each needs a new scenery kind: a haunted
+  ruin, a quarry, a storm-swept cliff.
+- **Achievements**: "Hatch all three secret monsters", or one for each.
+- **Legacy eggs** (see Breeding, Section 5): what the last pet became raises
+  the odds of a related egg, such as more undead eggs after a Lich.
+- **Storm Elemental**: it was meant to grow restless on long clear spells, but
+  that needs a weather-streak mechanic, so it only loves the rain for now.
+
 ---
 
 ## 2. Gameplay depth

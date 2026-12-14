@@ -615,7 +615,9 @@ mod tests {
     #[test]
     fn every_scene_has_a_name() {
         let names: Vec<_> = all().map(name).collect();
-        assert_eq!(names.len(), Species::count() + 1);
+        // Every species has a scene except the secret ones.
+        let open = Species::all().filter(|s| s.info().unlock.is_none()).count();
+        assert_eq!(names.len(), open + 1);
         assert!(names.iter().all(|n| !n.is_empty()));
         assert!(all().all(|s| text_fits(short_name(s))));
         assert_eq!(name(Some(Species::named("Dragon"))), "Dragon's Peak");

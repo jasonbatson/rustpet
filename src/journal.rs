@@ -12,7 +12,7 @@ use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
 use std::collections::BTreeMap;
 use crate::scenery::Scene;
-use crate::species;
+use crate::species::{self, Nest, Unlock};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -87,6 +87,9 @@ pub struct Journal {
     /// Every pet that has died, oldest first.
     #[serde(deserialize_with = "known")]
     pub graves: Vec<Grave>,
+    /// Secret species whose unlock has been earned.
+    #[serde(deserialize_with = "known")]
+    pub unlocked: BTreeSet<Species>,
     /// Unlocked achievements, with the Unix time each was earned.
     pub achievements: BTreeMap<Achievement, u64>,
     /// Lifetime care counters.
@@ -167,6 +170,43 @@ impl Journal {
         changed
     }
 
+    /// Record secret species whose unlock has just been earned, and return
+    /// them. An unlock is kept for good, even if its condition stops holding.
+    pub fn unlock(&mut self) -> Vec<Species> {
+        let fresh: Vec<Species> = Species::all()
+            .filter(|s| !self.unlocked.contains(s))
+            .filter(|s| match s.info().unlock {
+                Some(Unlock::Graves(n)) => self.graves.len() >= n,
+                Some(Unlock::Species(n)) => self.species.len() >= n,
+                Some(Unlock::Weather(_)) | None => false,
+            })
+            .collect();
+        self.unlocked.extend(&fresh);
+        fresh
+    }
+
+    /// Which species an egg can hatch into.
+    pub fn nest(&self) -> Nest {
+        Nest {
+            open: self.unlocked.clone(),
+            new: Species::all().filter(|s| s.info().unlock.is_some() && !self.species.contains(s)).collect(),
+        }
+    }
+
+    /// How to unlock a species not hatched yet, for the bestiary: "bury 5
+    /// monsters", or a note that the next egg holds it.
+    pub fn unlock_hint(&self, s: Species) -> String {
+        match s.info().unlock {
+            None => "Not hatched yet".into(),
+            Some(_) if self.unlocked.contains(&s) => "Unlocked! Hatches soon".into(),
+            Some(u) => {
+                let h = u.hint();
+                let mut c = h.chars();
+                c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+            }
+        }
+    }
+
     /// The Meadow is always unlocked; other scenes unlock when their species hatches.
     pub fn has_scene(&self, scene: Scene) -> bool {
         scene.is_none_or(|s| s.info().scene.is_some() && self.species.contains(&s))
@@ -241,6 +281,31 @@ mod tests {
         p.species = species;
         p.name = "Test".into();
         p
+    }
+
+    #[test]
+    fn unlocks_are_earned_once_and_kept() {
+        let wraith = Species::named("Wraith");
+        let mut j = Journal::default();
+        assert!(j.unlock().is_empty());
+        assert_eq!(j.unlock_hint(wraith), "Bury 5 monsters");
+        for id in 0..5 {
+            let mut p = pet(Species::named("Goblin"));
+            p.id = id;
+            p.phase = Phase::Dead;
+            j.observe(&p);
+        }
+        assert_eq!(j.unlock(), vec![wraith]);
+        assert!(j.unlock().is_empty(), "announced only once");
+        assert_eq!(j.unlock_hint(wraith), "Unlocked! Hatches soon");
+        assert!(j.nest().open.contains(&wraith) && j.nest().new.contains(&wraith));
+
+        // Hatching it takes it off the list of new species, and the unlock
+        // survives a save and load.
+        j.observe(&pet(wraith));
+        assert!(!j.nest().new.contains(&wraith));
+        let back: Journal = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        assert!(back.unlocked.contains(&wraith));
     }
 
     #[test]
