@@ -105,6 +105,8 @@ pub struct Journal {
     pub speed: Speed,
     /// Sound setting.
     pub volume: Volume,
+    /// Desktop notifications turned off in Settings (they're on by default).
+    pub notifications_off: bool,
 }
 
 /// Whether a deserialization error is only about a species that isn't loaded.

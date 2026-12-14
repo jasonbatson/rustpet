@@ -5,6 +5,7 @@ use crate::achievements::Achievement;
 use crate::journal::Journal;
 use crate::pet::{DeathCause, Form, Pet, Phase, Species};
 use crate::training::Stat;
+use crate::platform;
 use crate::scenery;
 use macroquad::prelude::*;
 
@@ -391,7 +392,9 @@ pub fn draw_stats(v: &View, art: &Art, j: &Journal, pet: &Pet, mouse: (f32, f32)
 }
 
 /// The settings rows: sound, game speed, background.
-pub const SETTING_ROWS: usize = 3;
+/// Settings rows: sound, speed, background, and notifications where the
+/// platform has them.
+pub const SETTING_ROWS: usize = if platform::CAN_NOTIFY { 4 } else { 3 };
 
 /// Where the `i`th settings row sits.
 pub fn setting_rect(i: usize) -> Rect {
@@ -405,11 +408,14 @@ pub fn draw_settings(v: &View, j: &Journal, mouse: (f32, f32), focus: Option<usi
     let gold = hex("f2c94c");
     text(v, "SETTINGS", 4.0, 3.0, white);
 
+    let notices = if j.notifications_off { "Off" } else { "On" };
     let rows = [
         ("SOUND", j.volume.describe().to_string(), "Sound and music, music off, or all sound off"),
         ("GAME SPEED", j.speed.name().to_string(), "Relaxed 0.5x needs, Hardcore 2x"),
         ("BACKGROUND", scenery::name(j.scene()).to_string(), "Open the background picker"),
+        ("NOTIFICATIONS", notices.to_string(), "Alerts while the window is in the background"),
     ];
+    let rows = &rows[..SETTING_ROWS];
     let mut hover = None;
     for (i, (label, value, hint)) in rows.iter().enumerate() {
         let r = setting_rect(i);

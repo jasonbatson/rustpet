@@ -8,6 +8,7 @@ mod achievements;
 mod games;
 mod input;
 mod journal;
+mod notices;
 mod scene;
 mod ui;
 mod pet;
@@ -56,15 +57,18 @@ fn window_icon(art: &Art) -> miniquad::conf::Icon {
 }
 
 /// Notices the window being minimised or losing focus (on Android: the app
-/// being paused), so the game can save before it might be killed.
+/// being paused), so the game can save before it might be killed, and send
+/// notifications while it's in the background.
 struct Lifecycle {
     subscriber: usize,
     hidden: bool,
+    /// Whether the window is minimised or unfocused right now.
+    away: bool,
 }
 
 impl Lifecycle {
     fn new() -> Self {
-        Lifecycle { subscriber: utils::register_input_subscriber(), hidden: false }
+        Lifecycle { subscriber: utils::register_input_subscriber(), hidden: false, away: false }
     }
 
     /// Whether the window was hidden since the last call.
@@ -79,6 +83,10 @@ impl miniquad::EventHandler for Lifecycle {
     fn draw(&mut self) {}
     fn window_minimized_event(&mut self) {
         self.hidden = true;
+        self.away = true;
+    }
+    fn window_restored_event(&mut self) {
+        self.away = false;
     }
 }
 
@@ -178,6 +186,7 @@ async fn main() {
     }
 
     let mut lifecycle = Lifecycle::new();
+    let mut notices = notices::Notices::default();
     let mut events = Vec::new();
     let mut wall = pet::now_secs();
     loop {
@@ -232,6 +241,7 @@ async fn main() {
         // Drills and games run in real time, whatever the game speed.
         ui::tick_drill(&mut ui, &mut pet, &mut journal, dt);
         ui::tick_game(&mut ui, &mut pet, &mut journal, dt);
+        let (away, notify) = (lifecycle.away, !journal.notifications_off);
         for e in events.drain(..) {
             ui.audio.play(match e {
                 Event::Hatched => Sfx::Hatch,
@@ -261,7 +271,9 @@ async fn main() {
                 Event::Evolved => {
                     ui.flash = 1.0;
                     ui.burst("sparkle", 12);
-                    ui.say(format!("{} became a {}!", pet.name, pet.title()));
+                    let msg = format!("{} became a {}!", pet.name, pet.title());
+                    notices.event(&pet.name, &msg, away, notify);
+                    ui.say(msg);
                 }
                 Event::Mastered => {
                     ui.flash = 1.0;
@@ -275,11 +287,13 @@ async fn main() {
                 Event::FellAsleep => ui.say(if pet.night { "Bedtime. Zzz..." } else { "Time for a nap. Zzz..." }),
                 Event::WokeUp => ui.say(format!("{} woke up!", pet.name)),
                 Event::Died => {
-                    match pet.death {
-                        Some(DeathCause::OldAge) => ui.say(format!("{} lived a long, full life.", pet.name)),
-                        Some(c) => ui.say(format!("{} died: {}", pet.name, c.describe())),
-                        None => ui.say(format!("{} has passed on...", pet.name)),
-                    }
+                    let msg = match pet.death {
+                        Some(DeathCause::OldAge) => format!("{} lived a long, full life.", pet.name),
+                        Some(c) => format!("{} died: {}", pet.name, c.describe()),
+                        None => format!("{} has passed on...", pet.name),
+                    };
+                    notices.event(&pet.name, &msg, away, notify);
+                    ui.say(msg);
                     pet.save();
                 }
             }
@@ -331,6 +345,7 @@ async fn main() {
         // Save every few seconds, and straight away when the window is hidden:
         // the game might not get a quit event (Android kills paused apps).
         let hidden = lifecycle.hidden();
+        notices.update(&pet, lifecycle.away, !journal.notifications_off);
         ui.save_timer += dt;
         if ui.save_timer > SAVE_EVERY || hidden {
             ui.save_timer = 0.0;

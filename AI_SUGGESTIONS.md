@@ -207,9 +207,14 @@ charming.
 
 ## 4. Quality of life
 
-### Desktop notifications (S)
+### ~~Desktop notifications (S)~~ ✅ Done
 Send a KDE notification (with `notify-send` or the `notify-rust` crate) when the
 pet becomes hungry, sick, or poops while the window is minimised.
+
+*Done with `notify-send`, for a new need (sick, hungry, dirty, bored), an
+evolution or a death while the window is minimised or unfocused, with an on/off
+row in Settings. Not done: Android notifications, which would need the
+NotificationManager through JNI and wouldn't fire once the system pauses the app.*
 
 ### System tray / "desk pet" mode (M–L)
 A tiny always-on-top window, or a tray icon that changes when the pet needs
@@ -325,5 +330,5 @@ If you want the most improvement for the least effort, start here:
 2. ~~**Sound effects** (M): the biggest boost to the "real Tamagotchi" feel.~~ ✅ Done
 3. ~~**Evolution branches** (M): makes good care matter, and gives a reason to
    replay.~~ ✅ Done
-4. **Desktop notifications** (S): you won't miss a hungry pet.
+4. ~~**Desktop notifications** (S): you won't miss a hungry pet.~~ ✅ Done
 5. ~~**Shiny variants** (S): cheap, fun, and a reason to collect.~~ ✅ Done

@@ -1,5 +1,5 @@
 //! The few things that differ between desktop and Android: where saves go,
-//! and what leaving the game means.
+//! what leaving the game means, and notifications.
 //!
 //! Phase 3 of the multiplatform plan moves these behind a `Platform` trait.
 
@@ -35,6 +35,30 @@ pub const CAN_QUIT: bool = cfg!(not(target_os = "android"));
 pub fn hide() {
     #[cfg(target_os = "android")]
     android::move_task_to_back();
+}
+
+/// Whether the game can send system notifications: desktop only for now.
+pub const CAN_NOTIFY: bool = cfg!(not(target_os = "android"));
+
+/// Show a system notification. Desktop: through `notify-send` (libnotify),
+/// on a thread of its own so a slow notification daemon can't stall a frame.
+/// Without `notify-send`, nothing shows. Does nothing on Android.
+pub fn notify(title: &str, body: &str) {
+    #[cfg(not(target_os = "android"))]
+    {
+        let (title, body) = (title.to_owned(), body.to_owned());
+        std::thread::spawn(move || {
+            let sent = std::process::Command::new("notify-send")
+                .args(["--app-name=RustPet", "--icon=io.github.jasonbatson.rustpet", "--"])
+                .args([title, body])
+                .status();
+            if let Err(e) = sent {
+                eprintln!("rustpet: notify-send: {e}");
+            }
+        });
+    }
+    #[cfg(target_os = "android")]
+    let _ = (title, body);
 }
 
 #[cfg(target_os = "android")]

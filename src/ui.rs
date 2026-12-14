@@ -528,8 +528,16 @@ pub fn change_setting(ui: &mut Ui, journal: &mut Journal) {
     match ui.page_cursor {
         0 => cycle_volume(ui, journal),
         1 => cycle_speed(ui, journal),
-        _ => ui.screen = Screen::Scenery,
+        2 => ui.screen = Screen::Scenery,
+        _ => toggle_notifications(ui, journal),
     }
+}
+
+pub fn toggle_notifications(ui: &mut Ui, journal: &mut Journal) {
+    journal.notifications_off = !journal.notifications_off;
+    journal.save();
+    ui.say(if journal.notifications_off { "Notifications off" } else { "Notifications on" });
+    ui.audio.play(Sfx::Click);
 }
 
 pub fn update_ui(ui: &mut Ui, pet: &Pet, dt: f32) {

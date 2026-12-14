@@ -284,7 +284,7 @@ down.
 | B         | 📖     | Open or close the Bestiary                                             |
 | H         | 📊     | Open or close the Stats screen (totals, causes of death, recent pets) |
 | A         | 🏆     | Open or close Achievements (unlock conditions stay hidden until earned) |
-| O         | ⚙      | Open or close Settings (sound, game speed, background)                 |
+| O         | ⚙      | Open or close Settings (sound, speed, background, notifications)       |
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
@@ -502,6 +502,15 @@ it sleeps. Click the **music note** in the top-left of the play area to turn
 the music off or on (it's crossed out while the music is off). Press **V** to
 cycle through sound and music on, music off, and everything off. The setting
 is kept in the journal.
+
+## Notifications
+
+On the desktop, RustPet sends a **notification** while its window is minimised
+or in the background, when your pet gets hungry, sick, dirty or bored, evolves,
+or dies. You only hear about new needs, not ones that were already there when
+you left the window. Notifications go through `notify-send` (from `libnotify`),
+and they use the dragon icon once the game is installed with `make install`.
+Turn them off or on under **NOTIFICATIONS** in Settings.
 
 ## Bestiary and Graveyard
 
