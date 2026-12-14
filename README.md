@@ -59,25 +59,42 @@ each run as downloadable artifacts.
 
 ## The monsters
 
-Every egg hatches into one of ten monsters, picked at random, or, once you've
-earned them, one of three [secret monsters](#secret-monsters). Each species has
-its own look, a pool of names, and a temperament that changes how fast its needs
-drop. A few have special rules of their own.
+Every egg hatches into one of ten monsters, picked at random from those
+you've [unlocked](#unlocking-monsters), or one of three
+[secret monsters](#secret-monsters). Each species has its own look, a pool of
+names, and a temperament that changes how fast its needs drop. A few have
+special rules of their own.
 
-| Monster     | Hatch chance | Rarity    | Temperament               | Talent   |
-|-------------|--------------|-----------|---------------------------|----------|
-| Goblin      | 21%          | Common    | Gets bored fast           | Speed    |
-| Slime       | 21%          | Common    | Stays squeaky clean       | Magic    |
-| Kobold      | 14%          | Uncommon  | Hyper but tires out       | Speed    |
-| Orc         | 9%           | Uncommon  | Tough but always hungry   | Strength |
-| Skeleton    | 9%           | Uncommon  | Never eats, gets dusty    | Speed    |
-| Imp         | 9%           | Uncommon  | Knocks things over        | Magic    |
-| Myconid     | 7%           | Rare      | Grows faster in the dark  | Magic    |
-| Troll       | 6%           | Rare      | Heals fast, eats lots     | Strength |
-| Mimic       | 3%           | Very rare | Pretends to be a chest    | Strength |
-| Baby Dragon | 1%           | Legendary | Huge appetite, never sick | All three |
+| Monster     | Hatch chance | Rarity    | Temperament               | Talent    | Unlocked by                  |
+|-------------|--------------|-----------|---------------------------|-----------|------------------------------|
+| Goblin      | 21%          | Common    | Gets bored fast           | Speed     | Open from the start          |
+| Slime       | 21%          | Common    | Stays squeaky clean       | Magic     | Open from the start          |
+| Kobold      | 14%          | Uncommon  | Hyper but tires out       | Speed     | Open from the start          |
+| Orc         | 9%           | Uncommon  | Tough but always hungry   | Strength  | Finishing 10 training drills |
+| Skeleton    | 9%           | Uncommon  | Never eats, gets dusty    | Speed     | Burying a monster            |
+| Imp         | 9%           | Uncommon  | Knocks things over        | Magic     | Raising a neglected adult    |
+| Myconid     | 7%           | Rare      | Grows faster in the dark  | Magic     | An egg hatching at night     |
+| Troll       | 6%           | Rare      | Heals fast, eats lots     | Strength  | Curing 10 sicknesses         |
+| Mimic       | 3%           | Very rare | Pretends to be a chest    | Strength  | Earning 8 achievements       |
+| Baby Dragon | 1%           | Legendary | Huge appetite, never sick | All three | Raising a Wyrmcaller         |
 
-The talent is the stat a species trains fastest (see [Training](#training)).
+The hatch chances are for when every monster is unlocked; until then, the
+ones you have share the eggs at the same relative odds. The talent is the stat
+a species trains fastest (see [Training](#training)).
+
+### Unlocking monsters
+A new player's eggs hatch only **Goblins, Slimes and Kobolds**. The other
+seven unlock as you play, each through a different part of the game, and stay
+unlocked for good. Monsters you haven't unlocked show in the bestiary as `???`
+silhouettes; hover over one to see what it takes ("??? - Cure 10
+sicknesses"). When one unlocks, the book icon flashes and the game says "A new
+monster can hatch now!". It then joins the pool at its usual odds, so a rare
+one may still take a while to turn up. The Baby Dragon's unlock gets a line
+of its own, "Something legendary stirs...": a Kobold that masters Magic
+becomes a Wyrmcaller, and calls the dragons.
+
+If you played before unlocks existed, every monster you had already hatched
+stays unlocked.
 
 Each monster can grow into one of three adult forms depending on how you raise
 it (see [Growing up](#growing-up)): a plain adult that keeps its teen look, a
@@ -167,21 +184,22 @@ anything else.
 *Names: Ember, Scorch, Azure, Talon, Vyrm, Cinder*
 
 ### Secret monsters
-Three more monsters never hatch until you unlock them. Until then they show in
-the bestiary as `???` silhouettes, and hovering over one tells you what it
-takes. When you earn an unlock, the book icon flashes and the game tells you
-something stirs: the next egg to hatch is certain to hold the new monster.
-After that it joins the others and can hatch again at its usual odds.
+Three extra monsters are rarer prizes. Like the others, they show as `???`
+in the bestiary until you unlock them, but their unlock is special: the game
+says "Something stirs... a secret egg!", and the **next egg to hatch is
+certain to hold the new monster**. After that it joins the others and can
+hatch again at its usual odds. Their rarity shows as "Secret".
 
 | Monster         | Unlocked by                          | Temperament                         | Talent   |
 |-----------------|--------------------------------------|-------------------------------------|----------|
 | Wraith          | Burying 5 monsters                   | Lonely, and grows faster at night   | Magic    |
-| Golem           | Hatching 9 different species         | Never sick, but slow to heal        | Strength |
+| Golem           | Reaching 15 forms in the bestiary    | Never sick, but slow to heal        | Strength |
 | Storm Elemental | An egg hatching during a storm       | Loves rain and thunder, tires fast  | Speed    |
 
 The Storm Elemental needs no unlock, only the weather: the first egg that
 hatches during a storm is certain to be one. After that, an egg hatching in a
-storm has about a 1 in 6 chance (none in any other weather). Secret monsters have no
+storm has about a 1 in 6 chance once most monsters are unlocked (none in any
+other weather). Secret monsters have no
 background of their own yet.
 
 #### Wraith
@@ -498,7 +516,7 @@ three mastery forms (STR, SPD and MAG). Click a tab or press Left or Right to
 switch. Monsters you haven't hatched, and forms you haven't reached, show as
 dark silhouettes. Hover over one for a hint on how to unlock it ("raise it
 with care", "neglect it", "play with it a lot", "train its speed"), or, for
-a secret monster, how to unlock it ("bury 5 monsters"). A gold star marks species you've
+a monster you haven't unlocked, what it takes ("bury 5 monsters"). A gold star marks species you've
 seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/13
 FORMS 7/78`. The book icon flashes when you discover something new. The ten
 everyday species fit on one page on the smallest window; scroll down for the
@@ -606,8 +624,10 @@ plain adult with no `_common` look uses the base sprite) and a
 `<sprite>_shiny` palette. For mastery forms, add a `masters` line and the
 looks `<sprite>_strength`, `_speed` and `_magic`; a species without
 `masters` never masters. Then give it an entry in `mods/species.txt`. Its
-`scene` can reuse any built-in background. An `unlock` line (`graves 5`,
-`species 9` or `weather storm`) makes it a secret monster.
+`scene` can reuse any built-in background. An `unlock` line (such as
+`graves 5`, `cured 10`, `mastery Kobold magic` or `weather storm`; the full
+list is at the top of `assets/species.txt`) makes it wait to be unlocked, and
+`flags secret` makes it a secret monster.
 
 Mistakes don't stop the game. It prints a message to the terminal and skips
 the faulty file, or any species whose sprites are missing. If you remove a mod,

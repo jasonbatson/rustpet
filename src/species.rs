@@ -5,6 +5,7 @@
 //! ("Goblin"), so the list can grow and reorder freely.
 
 use crate::art::Art;
+use crate::pet::Form;
 use crate::training::Stat;
 use crate::weather::Weather;
 use macroquad::rand::gen_range;
@@ -21,23 +22,66 @@ pub const SCENE_KINDS: [&str; 11] = [
     "peak",
 ];
 
-/// What a secret species needs before it can hatch.
+/// A lifetime care count kept in the journal.
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tally {
+    Fed,
+    Played,
+    Cured,
+    Cleaned,
+    Trained,
+}
+
+/// What a species needs before it can hatch. Once met, an unlock is kept
+/// for good (except `Weather`, which is checked at every hatch).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Unlock {
     /// At least this many monsters in the graveyard.
     Graves(usize),
     /// At least this many different species hatched.
     Species(usize),
-    /// Only hatches in this weather; the first such egg is certain to.
+    /// At least this many forms reached, counted as the bestiary counts them.
+    Forms(usize),
+    /// At least this many achievements earned.
+    Achievements(usize),
+    /// A lifetime care count of at least this much.
+    Tally(Tally, u32),
+    /// Any pet has grown into this adult form.
+    Form(Form),
+    /// A pet of this species (by id) has mastered this stat.
+    Mastery(String, Stat),
+    /// An egg has hatched at night.
+    NightHatch,
+    /// Only hatches in this weather.
     Weather(Weather),
 }
 
 impl Unlock {
     /// How to unlock it, for the bestiary: "bury 5 monsters".
-    pub fn hint(self) -> String {
+    pub fn hint(&self) -> String {
         match self {
+            Unlock::Graves(1) => "bury a monster".into(),
             Unlock::Graves(n) => format!("bury {n} monsters"),
             Unlock::Species(n) => format!("hatch {n} kinds of monster"),
+            Unlock::Forms(n) => format!("reach {n} forms"),
+            Unlock::Achievements(n) => format!("earn {n} achievements"),
+            Unlock::Tally(tally, n) => match tally {
+                Tally::Fed => format!("feed your pets {n} times"),
+                Tally::Played => format!("play with your pets {n} times"),
+                Tally::Cured => format!("cure {n} sicknesses"),
+                Tally::Cleaned => format!("clean up {n} messes"),
+                Tally::Trained => format!("finish {n} training drills"),
+            },
+            Unlock::Form(f) => match f {
+                Form::Neglected => "raise a neglected adult".into(),
+                Form::Playful => "raise a playful adult".into(),
+                Form::Common | Form::Good => "raise a pet to adulthood".into(),
+            },
+            Unlock::Mastery(id, stat) => match Species::find(id).and_then(|s| s.info().masters.as_ref()) {
+                Some(names) => format!("raise a {}", names[*stat as usize]),
+                None => format!("master a {id}'s {}", stat.key()),
+            },
+            Unlock::NightHatch => "hatch an egg at night".into(),
             Unlock::Weather(w) => format!(
                 "hatch an egg {}",
                 match w {
@@ -53,10 +97,29 @@ impl Unlock {
 
     fn parse(value: &str) -> Result<Unlock, String> {
         let toks: Vec<&str> = value.split_whitespace().collect();
-        let count = |n: &str| n.parse::<usize>().map_err(|_| "expected a whole number".to_string());
+        let count = |n: &str| n.parse::<u32>().map_err(|_| "expected a whole number".to_string());
+        let tally = |t, n: &str| count(n).map(|n| Unlock::Tally(t, n));
         match toks.as_slice() {
-            ["graves", n] => count(n).map(Unlock::Graves),
-            ["species", n] => count(n).map(Unlock::Species),
+            ["graves", n] => count(n).map(|n| Unlock::Graves(n as usize)),
+            ["species", n] => count(n).map(|n| Unlock::Species(n as usize)),
+            ["forms", n] => count(n).map(|n| Unlock::Forms(n as usize)),
+            ["achievements", n] => count(n).map(|n| Unlock::Achievements(n as usize)),
+            ["fed", n] => tally(Tally::Fed, n),
+            ["played", n] => tally(Tally::Played, n),
+            ["cured", n] => tally(Tally::Cured, n),
+            ["cleaned", n] => tally(Tally::Cleaned, n),
+            ["trained", n] => tally(Tally::Trained, n),
+            ["form", f] => match *f {
+                "common" => Ok(Unlock::Form(Form::Common)),
+                "neglected" => Ok(Unlock::Form(Form::Neglected)),
+                "playful" => Ok(Unlock::Form(Form::Playful)),
+                other => Err(format!("unknown form '{other}'")),
+            },
+            ["mastery", id, stat] => {
+                let stat = Stat::parse(stat).ok_or_else(|| format!("unknown stat '{stat}'"))?;
+                Ok(Unlock::Mastery(id.to_string(), stat))
+            }
+            ["hatch", "night"] => Ok(Unlock::NightHatch),
             ["weather", w] => {
                 let w = match *w {
                     "clear" => Weather::Clear,
@@ -68,27 +131,39 @@ impl Unlock {
                 };
                 Ok(Unlock::Weather(w))
             }
-            _ => Err("expected 'graves <n>', 'species <n>' or 'weather <kind>'".into()),
+            _ => Err("unknown condition; see the top of species.txt".into()),
         }
+    }
+}
+
+/// What to say when `fresh` species have just unlocked.
+pub fn unlock_message(fresh: &[Species]) -> &'static str {
+    if fresh.iter().any(|s| s.rarity() == "Legendary") {
+        "Something legendary stirs..."
+    } else if fresh.iter().any(|s| s.info().secret) {
+        "Something stirs... a secret egg!"
+    } else {
+        "A new monster can hatch now!"
     }
 }
 
 /// Which species an egg can hatch into, worked out from the journal.
 #[derive(Clone, Debug, Default)]
 pub struct Nest {
-    /// Secret species whose unlock has been earned.
+    /// Species whose unlock has been earned.
     pub open: BTreeSet<Species>,
     /// Secret species that have never hatched. An egg that can hatch one of
-    /// these always does, so an unlock is never left to chance.
+    /// these always does, so a secret unlock is never left to chance. Other
+    /// species just join the pool at their usual odds.
     pub new: Vec<Species>,
 }
 
 impl Nest {
     /// Whether `s` can hatch from an egg that hatches in `weather`.
     pub fn can_hatch(&self, s: Species, weather: Weather) -> bool {
-        match s.info().unlock {
+        match &s.info().unlock {
             None => true,
-            Some(Unlock::Weather(w)) => w == weather,
+            Some(Unlock::Weather(w)) => *w == weather,
             Some(_) => self.open.contains(&s),
         }
     }
@@ -153,8 +228,11 @@ pub struct SpeciesInfo {
     pub scene: Option<SceneInfo>,
     /// Stats it trains faster.
     pub talents: Vec<Stat>,
-    /// A secret species: what it takes before it can hatch.
+    /// What it takes before it can hatch, if anything.
     pub unlock: Option<Unlock>,
+    /// One of the extra, secret monsters: its first hatch is certain once
+    /// unlocked, and its rarity shows as "Secret".
+    pub secret: bool,
 }
 
 impl SpeciesInfo {
@@ -277,6 +355,7 @@ pub fn parse(src: &str) -> Result<Vec<SpeciesInfo>, String> {
                         "never_sick" => info.never_sick = true,
                         "loves_rain" => info.loves_rain = true,
                         "feels_cold" => info.feels_cold = true,
+                        "secret" => info.secret = true,
                         other => return Err(err(&format!("unknown flag '{other}'"))),
                     }
                 }
@@ -318,6 +397,7 @@ fn blank(id: &str) -> SpeciesInfo {
         scene: None,
         talents: Vec::new(),
         unlock: None,
+        secret: false,
     }
 }
 
@@ -403,7 +483,7 @@ impl Species {
     }
 
     pub fn rarity(self) -> &'static str {
-        if self.info().unlock.is_some() {
+        if self.info().secret {
             return "Secret";
         }
         match self.info().weight {
@@ -473,16 +553,23 @@ mod tests {
         assert_eq!(dragon.name, "Baby Dragon");
         assert!(dragon.never_sick && dragon.eats);
         assert_eq!(dragon.scene.as_ref().unwrap().name, "Dragon's Peak");
-        let secret: Vec<_> = list.iter().filter_map(|s| s.unlock.map(|u| (s.id.as_str(), u))).collect();
+        let secret: Vec<_> = list.iter().filter(|s| s.secret).map(|s| (s.id.as_str(), s.unlock.clone())).collect();
         assert_eq!(
             secret,
-            [("Wraith", Unlock::Graves(5)), ("Golem", Unlock::Species(9)), ("Storm", Unlock::Weather(Weather::Storm))]
+            [
+                ("Wraith", Some(Unlock::Graves(5))),
+                ("Golem", Some(Unlock::Forms(15))),
+                ("Storm", Some(Unlock::Weather(Weather::Storm))),
+            ]
         );
+        let starters: Vec<_> = list.iter().filter(|s| s.unlock.is_none()).map(|s| s.id.as_str()).collect();
+        assert_eq!(starters, ["Goblin", "Slime", "Kobold"]);
+        assert_eq!(dragon.unlock, Some(Unlock::Mastery("Kobold".into(), Stat::Magic)));
     }
 
     #[test]
     fn species_weights_add_to_100() {
-        let open = builtin().into_iter().filter(|s| s.unlock.is_none());
+        let open = builtin().into_iter().filter(|s| !s.secret);
         assert_eq!(open.map(|s| s.weight).sum::<u32>(), 100);
     }
 
@@ -513,10 +600,43 @@ mod tests {
 
     #[test]
     fn unlocks_parse_and_explain_themselves() {
-        let w = parse(&format!("{WYVERN}unlock weather snow\n")).unwrap();
-        assert_eq!(w[0].unlock, Some(Unlock::Weather(Weather::Snow)));
-        assert_eq!(Unlock::Graves(5).hint(), "bury 5 monsters");
-        assert_eq!(Unlock::Weather(Weather::Storm).hint(), "hatch an egg in a storm");
+        let unlock = |cond: &str| parse(&format!("{WYVERN}unlock {cond}\n")).unwrap()[0].unlock.clone().unwrap();
+        assert_eq!(unlock("weather snow"), Unlock::Weather(Weather::Snow));
+        assert_eq!(unlock("cured 10"), Unlock::Tally(Tally::Cured, 10));
+        assert_eq!(unlock("form playful"), Unlock::Form(Form::Playful));
+        assert_eq!(unlock("hatch night"), Unlock::NightHatch);
+        assert!(!parse(&format!("{WYVERN}unlock forms 3\n")).unwrap()[0].secret);
+        assert!(parse(&format!("{WYVERN}flags secret\n")).unwrap()[0].secret);
+
+        // Every built-in unlock reads well and fits the bestiary footer.
+        let hints: Vec<String> = Species::all().filter_map(|s| s.info().unlock.as_ref().map(|u| u.hint())).collect();
+        assert_eq!(
+            hints,
+            [
+                "finish 10 training drills",
+                "bury a monster",
+                "raise a neglected adult",
+                "hatch an egg at night",
+                "cure 10 sicknesses",
+                "earn 8 achievements",
+                "raise a Wyrmcaller",
+                "bury 5 monsters",
+                "reach 15 forms",
+                "hatch an egg in a storm",
+            ]
+        );
+        assert!(hints.iter().all(|h| crate::art::text_width(&format!("??? - {h}")) <= crate::art::VW - 4.0));
+        assert_eq!(Unlock::Mastery("Wyvern".into(), Stat::Speed).hint(), "master a Wyvern's speed");
+    }
+
+    #[test]
+    fn unlock_messages_match_what_unlocked() {
+        let named = Species::named;
+        assert_eq!(unlock_message(&[named("Orc")]), "A new monster can hatch now!");
+        assert_eq!(unlock_message(&[named("Orc"), named("Wraith")]), "Something stirs... a secret egg!");
+        assert_eq!(unlock_message(&[named("Wraith"), named("Dragon")]), "Something legendary stirs...");
+        assert_eq!(named("Dragon").rarity(), "Legendary", "gated species keep their rarity");
+        assert_eq!(named("Golem").rarity(), "Secret");
     }
 
     #[test]
@@ -524,7 +644,7 @@ mod tests {
         let (wraith, golem, storm) = (Species::named("Wraith"), Species::named("Golem"), Species::named("Storm"));
         let fresh = Nest { open: BTreeSet::new(), new: vec![wraith, golem, storm] };
         for _ in 0..500 {
-            assert!(fresh.pick(Weather::Clear).info().unlock.is_none());
+            assert!(fresh.pick(Weather::Clear).info().unlock.is_none(), "only the starters hatch");
         }
         // The first storm hatch is certain to be a Storm Elemental.
         assert_eq!(fresh.pick(Weather::Storm), storm);
@@ -589,7 +709,10 @@ mod tests {
         assert!(bad(&format!("{WYVERN}colour red")).contains("unknown key 'colour'"));
         assert!(bad(&format!("{WYVERN}unlock graves many")).contains("expected a whole number"));
         assert!(bad(&format!("{WYVERN}unlock weather fog")).contains("unknown weather 'fog'"));
-        assert!(bad(&format!("{WYVERN}unlock luck")).contains("expected 'graves <n>'"));
+        assert!(bad(&format!("{WYVERN}unlock luck")).contains("unknown condition"));
+        assert!(bad(&format!("{WYVERN}unlock form good")).contains("unknown form 'good'"));
+        assert!(bad(&format!("{WYVERN}unlock mastery Kobold charm")).contains("unknown stat 'charm'"));
+        assert!(bad(&format!("{WYVERN}unlock hatch noon")).contains("unknown condition"));
         assert!(bad(&format!("{WYVERN}\n{WYVERN}")).contains("defined twice"));
     }
 }

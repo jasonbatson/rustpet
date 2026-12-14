@@ -182,8 +182,7 @@ pub fn draw_bestiary(
 
     text(v, "BESTIARY", 4.0, 3.0, white);
     let masters = Species::all().filter(|s| s.info().masters.is_some()).count();
-    let seen = j.forms.iter().filter(|(_, f)| Form::ALL.contains(f)).count()
-        + j.masteries.iter().filter(|(s, _)| s.info().masters.is_some()).count();
+    let seen = j.forms_seen();
     let counts = format!(
         "SPECIES {}/{}  FORMS {}/{}",
         j.species.len(),
@@ -475,7 +474,7 @@ mod tests {
             assert!(24.0 + bestiary_per_page(h) as f32 * 16.0 <= foot, "bestiary at {h}");
         }
         assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
-        let open = Species::all().filter(|s| s.info().unlock.is_none()).count();
+        let open = Species::all().filter(|s| !s.info().secret).count();
         assert!(bestiary_per_page(200.0) >= open, "the species that aren't secret fit without scrolling");
     }
 }

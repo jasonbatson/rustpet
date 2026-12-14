@@ -45,32 +45,48 @@ the species temperament. Two Goblins would then behave differently.
 
 ### ~~Secret monsters (M)~~ ✅ Done
 Some monsters only hatch after an unlock condition, which gives long-term
-players new goals. An `unlock` key in `species.txt` (also for mods) takes
-`graves <n>`, `species <n>` or `weather <kind>`. Locked species show as `???`
-in the bestiary with a hint on how to unlock them. When one unlocks, the game
-says so and the next egg is certain to hold it.
+players new goals. Locked species show as `???` in the bestiary with a hint
+on how to unlock them. When a secret one unlocks, the game says so and the
+next egg is certain to hold it.
 
-*Done: **Wraith** (bury 5 monsters), **Golem** (hatch 9 different species)
-and **Storm Elemental** (hatch an egg during a storm), each with four adult
-forms, three mastery forms, a shiny palette and a favourite food. The Golem
-asks for any 9 species, not "all 9 non-legendary" ones as first suggested.*
+*Done: **Wraith** (bury 5 monsters), **Golem** (reach 15 forms) and **Storm
+Elemental** (hatch an egg during a storm), each with four adult forms, three
+mastery forms, a shiny palette and a favourite food. `flags secret` in
+`species.txt` marks them.*
+
+### ~~Unlocks for the original monsters (M)~~ ✅ Done
+Only Goblins, Slimes and Kobolds hatch at first; the rest unlock through
+different parts of the game. The `unlock` key (also for mods) takes graves,
+species, forms, achievements, care counts, a form, a mastery, a night hatch
+or the weather.
+
+*Done: Skeleton (bury a monster), Orc (10 drills), Imp (a neglected adult),
+Myconid (an egg hatching at night), Troll (cure 10 sicknesses), Mimic (8
+achievements), Baby Dragon (raise a Wyrmcaller, then its usual 1%). Unlike
+secret monsters, an unlocked original joins the pool at its normal odds:
+guaranteed hatches are kept for secrets. The journal (version 2) keeps every
+monster a player had already hatched unlocked. Not done: a "NEW" marker in the
+bestiary for a fresh unlock, besides the flashing book icon, and moving the
+Mimic's unlock to coins once the shop exists.*
 
 ### More secret monsters (S each)
 The `unlock` key makes more of these cheap. Ideas, by kind of condition:
-- **Collection**: a **Gem Sprite** for seeing 3 shinies, a **Doppelganger**
-  for reaching 20 forms. Each needs a new condition kind (`shinies <n>`,
-  `forms <n>`).
+- **Collection**: a **Gem Sprite** for seeing 3 shinies (needs a
+  `shinies <n>` condition), a **Doppelganger** for reaching 40 forms
+  (`forms 40` works today; the Golem takes 15).
 - **Graveyard and legacy**: a **Phoenix** for a pet that dies of old age at
   full Health (rebirth), a clingy ghost for a pet that died of loneliness.
   These need a condition on how a pet died (`death old_age` and so on).
 - **Mastery**: a **Minotaur** for Strength mastery on 3 species, a
   **Familiar** (floating cat or owl) for Magic mastery on 3, and a top-tier
-  monster for the Grand Master achievement.
-- **More hatch conditions**: a **Yeti** for hatching in winter snow (a
-  `weather snow` unlock works today), a **Will-o'-wisp** for hatching at night
-  (needs a time-of-day condition).
-- **Care counters**: a **Glutton** blob for 500 lifetime feeds, a **Dust
-  Bunny** for 200 clean-ups.
+  monster for the Grand Master achievement. `mastery <Id> <stat>` covers one
+  species; these need counts across species.
+- **More hatch conditions**: a **Yeti** for hatching in winter snow
+  (`weather snow` works today), a **Will-o'-wisp** for hatching at dusk (only
+  `hatch night` exists so far; other times of day, or seasons, would need
+  adding).
+- **Care counters**: a **Glutton** blob for 500 lifetime feeds (`fed 500`), a
+  **Dust Bunny** for 200 clean-ups (`cleaned 200`). Both work today.
 
 ### Secret monster polish (S–M)
 - **Egg hints**: while you warm an egg that could hatch a secret monster, show

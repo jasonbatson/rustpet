@@ -12,14 +12,16 @@ use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
 use std::collections::BTreeMap;
 use crate::scenery::Scene;
-use crate::species::{self, Nest, Unlock};
+use crate::species::{self, Nest, Tally, Unlock};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// The journal format version this build writes.
-pub const JOURNAL_VERSION: u32 = 1;
+///
+/// 2: unlocks. Loading an older journal unlocks every species it has hatched.
+pub const JOURNAL_VERSION: u32 = 2;
 
 /// A pet that has passed on.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -87,9 +89,11 @@ pub struct Journal {
     /// Every pet that has died, oldest first.
     #[serde(deserialize_with = "known")]
     pub graves: Vec<Grave>,
-    /// Secret species whose unlock has been earned.
+    /// Species whose unlock has been earned.
     #[serde(deserialize_with = "known")]
     pub unlocked: BTreeSet<Species>,
+    /// Whether any egg has hatched at night.
+    pub night_hatch: bool,
     /// Unlocked achievements, with the Unix time each was earned.
     pub achievements: BTreeMap<Achievement, u64>,
     /// Lifetime care counters.
@@ -152,6 +156,10 @@ impl Journal {
         if pet.shiny {
             changed |= self.shinies.insert(pet.species);
         }
+        if pet.night_hatch && !self.night_hatch {
+            self.night_hatch = true;
+            changed = true;
+        }
         if pet.phase == Phase::Dead && !self.graves.iter().any(|g| g.id == pet.id) {
             self.graves.push(Grave {
                 id: pet.id,
@@ -170,35 +178,74 @@ impl Journal {
         changed
     }
 
-    /// Record secret species whose unlock has just been earned, and return
-    /// them. An unlock is kept for good, even if its condition stops holding.
+    /// Forms reached, as the bestiary counts them: adult forms and mastery
+    /// forms.
+    pub fn forms_seen(&self) -> usize {
+        self.forms.iter().filter(|(_, f)| Form::ALL.contains(f)).count()
+            + self.masteries.iter().filter(|(s, _)| s.info().masters.is_some()).count()
+    }
+
+    /// Whether the journal meets `u`. A weather unlock is never met here: it
+    /// is checked as each egg hatches.
+    fn meets(&self, u: &Unlock) -> bool {
+        match u {
+            Unlock::Graves(n) => self.graves.len() >= *n,
+            Unlock::Species(n) => self.species.len() >= *n,
+            Unlock::Forms(n) => self.forms_seen() >= *n,
+            Unlock::Achievements(n) => self.achievements.len() >= *n,
+            Unlock::Tally(tally, n) => {
+                let c = &self.counts;
+                let have = match tally {
+                    Tally::Fed => c.fed,
+                    Tally::Played => c.played,
+                    Tally::Cured => c.cured,
+                    Tally::Cleaned => c.cleaned,
+                    Tally::Trained => c.trained,
+                };
+                have >= *n
+            }
+            Unlock::Form(form) => self.forms.iter().any(|(_, f)| f == form),
+            Unlock::Mastery(id, stat) => self.masteries.iter().any(|(s, st)| s.info().id == *id && st == stat),
+            Unlock::NightHatch => self.night_hatch,
+            Unlock::Weather(_) => false,
+        }
+    }
+
+    /// Record species whose unlock has just been earned, and return them.
+    /// An unlock is kept for good, even if its condition stops holding.
     pub fn unlock(&mut self) -> Vec<Species> {
         let fresh: Vec<Species> = Species::all()
             .filter(|s| !self.unlocked.contains(s))
-            .filter(|s| match s.info().unlock {
-                Some(Unlock::Graves(n)) => self.graves.len() >= n,
-                Some(Unlock::Species(n)) => self.species.len() >= n,
-                Some(Unlock::Weather(_)) | None => false,
-            })
+            .filter(|s| s.info().unlock.as_ref().is_some_and(|u| self.meets(u)))
             .collect();
         self.unlocked.extend(&fresh);
         fresh
+    }
+
+    /// Bring a journal from before unlocks up to date: every species it has
+    /// already hatched stays unlocked, without any announcement.
+    fn migrate(&mut self) {
+        if self.version < 2 {
+            self.unlocked.extend(self.species.iter().copied());
+        }
     }
 
     /// Which species an egg can hatch into.
     pub fn nest(&self) -> Nest {
         Nest {
             open: self.unlocked.clone(),
-            new: Species::all().filter(|s| s.info().unlock.is_some() && !self.species.contains(s)).collect(),
+            new: Species::all().filter(|s| s.info().secret && !self.species.contains(s)).collect(),
         }
     }
 
-    /// How to unlock a species not hatched yet, for the bestiary: "bury 5
-    /// monsters", or a note that the next egg holds it.
+    /// How to unlock a species not hatched yet, for the bestiary: "Bury 5
+    /// monsters", or a note that it can hatch now.
     pub fn unlock_hint(&self, s: Species) -> String {
-        match s.info().unlock {
+        let info = s.info();
+        match &info.unlock {
             None => "Not hatched yet".into(),
-            Some(_) if self.unlocked.contains(&s) => "Unlocked! Hatches soon".into(),
+            Some(_) if self.unlocked.contains(&s) && info.secret => "Unlocked! Hatches soon".into(),
+            Some(_) if self.unlocked.contains(&s) => "Unlocked! Can hatch now".into(),
             Some(u) => {
                 let h = u.hint();
                 let mut c = h.chars();
@@ -251,7 +298,10 @@ impl Journal {
             return Journal::default();
         };
         match serde_json::from_slice::<Journal>(&data) {
-            Ok(j) if j.version <= JOURNAL_VERSION => j,
+            Ok(mut j) if j.version <= JOURNAL_VERSION => {
+                j.migrate();
+                j
+            }
             result => {
                 match result {
                     Ok(j) => eprintln!("rustpet: journal is version {}, newer than this build", j.version),
@@ -295,7 +345,7 @@ mod tests {
             p.phase = Phase::Dead;
             j.observe(&p);
         }
-        assert_eq!(j.unlock(), vec![wraith]);
+        assert_eq!(j.unlock(), vec![Species::named("Skeleton"), wraith], "the first grave unlocked the Skeleton too");
         assert!(j.unlock().is_empty(), "announced only once");
         assert_eq!(j.unlock_hint(wraith), "Unlocked! Hatches soon");
         assert!(j.nest().open.contains(&wraith) && j.nest().new.contains(&wraith));
@@ -306,6 +356,83 @@ mod tests {
         assert!(!j.nest().new.contains(&wraith));
         let back: Journal = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
         assert!(back.unlocked.contains(&wraith));
+    }
+
+    #[test]
+    fn each_kind_of_unlock_is_met() {
+        let named = Species::named;
+        let unlocked = |j: &mut Journal| j.unlock();
+        let mut j = Journal::default();
+        assert!(unlocked(&mut j).is_empty(), "a new player has only the starters");
+
+        let mut dead = pet(named("Goblin"));
+        dead.phase = Phase::Dead;
+        j.observe(&dead);
+        assert_eq!(unlocked(&mut j), [named("Skeleton")]);
+
+        j.counts.trained = 10;
+        j.counts.cured = 9;
+        assert_eq!(unlocked(&mut j), [named("Orc")]);
+        j.counts.cured = 10;
+        assert_eq!(unlocked(&mut j), [named("Troll")]);
+
+        let mut gremlin = pet(named("Goblin"));
+        gremlin.form = Some(Form::Neglected);
+        j.observe(&gremlin);
+        assert_eq!(unlocked(&mut j), [named("Imp")]);
+
+        let mut owl = pet(named("Slime"));
+        owl.night_hatch = true;
+        j.observe(&owl);
+        assert_eq!(unlocked(&mut j), [named("Myconid")]);
+
+        for a in Achievement::ALL.into_iter().take(8) {
+            j.achievements.insert(a, 0);
+        }
+        assert_eq!(unlocked(&mut j), [named("Mimic")]);
+
+        // Only a Kobold's magic mastery (a Wyrmcaller) calls the dragon.
+        let mut scout = pet(named("Kobold"));
+        scout.form = Some(Form::Common);
+        scout.mastery = Some(Stat::Speed);
+        j.observe(&scout);
+        assert!(unlocked(&mut j).is_empty());
+        let mut caller = scout.clone();
+        caller.mastery = Some(Stat::Magic);
+        j.observe(&caller);
+        assert_eq!(unlocked(&mut j), [named("Dragon")]);
+        assert_eq!(j.unlock_hint(named("Dragon")), "Unlocked! Can hatch now");
+        assert!(j.nest().new.is_empty() || j.nest().new.iter().all(|s| s.info().secret));
+    }
+
+    #[test]
+    fn golem_counts_forms_like_the_bestiary() {
+        let mut j = Journal::default();
+        for s in Species::all().take(5) {
+            for f in Form::ALL {
+                j.forms.insert((s, f));
+            }
+        }
+        assert_eq!(j.forms_seen(), 15);
+        assert!(j.unlock().contains(&Species::named("Golem")));
+    }
+
+    #[test]
+    fn old_journals_keep_what_they_hatched() {
+        let old = r#"{"version": 1, "species": ["Goblin", "Orc", "Dragon"]}"#;
+        let mut j: Journal = serde_json::from_str(old).unwrap();
+        j.migrate();
+        let named = Species::named;
+        assert_eq!(j.unlocked, BTreeSet::from([named("Goblin"), named("Orc"), named("Dragon")]));
+        assert!(j.unlock().is_empty(), "nothing to announce");
+        assert!(j.nest().can_hatch(named("Orc"), crate::weather::Weather::Clear));
+        assert!(!j.nest().can_hatch(named("Troll"), crate::weather::Weather::Clear));
+
+        // A current journal isn't migrated again.
+        let mut new = Journal { version: JOURNAL_VERSION, ..Journal::default() };
+        new.species.insert(named("Troll"));
+        new.migrate();
+        assert!(new.unlocked.is_empty());
     }
 
     #[test]

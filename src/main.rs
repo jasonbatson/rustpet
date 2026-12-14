@@ -250,7 +250,7 @@ async fn main() {
                     if pet.shiny {
                         ui.say(format!("A SHINY {}! Meet {}!", pet.info().name, pet.name));
                         ui.burst("sparkle", 16);
-                    } else if pet.info().unlock.is_some() {
+                    } else if pet.info().secret {
                         ui.say(format!("A secret {}! Meet {}!", pet.info().name, pet.name));
                         ui.burst("sparkle", 12);
                     } else {
@@ -309,11 +309,13 @@ async fn main() {
             }
         }
 
-        // A secret species unlocked: the next egg to hatch holds it.
-        if !journal.unlock().is_empty() {
+        // A species unlocked: it can hatch from now on (a secret one is
+        // certain to hatch from the next egg).
+        let fresh = journal.unlock();
+        if !fresh.is_empty() {
             journal.save();
             ui.book_glow = 8.0;
-            ui.say("Something stirs... a secret egg!");
+            ui.say(species::unlock_message(&fresh));
             ui.audio.play(Sfx::Evolve);
         }
 

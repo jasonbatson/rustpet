@@ -317,6 +317,9 @@ pub struct Pet {
     pub asleep: bool,
     /// Strength, Speed and Magic, raised by training.
     pub stats: Stats,
+    /// Whether the egg hatched at night (an unlock condition).
+    #[serde(default)]
+    pub night_hatch: bool,
     /// Whether it's currently night-time. Set from the clock before each
     /// tick rather than saved.
     #[serde(skip)]
@@ -490,6 +493,7 @@ impl Pet {
             sugar: 0.0,
             asleep: false,
             stats: Stats::default(),
+            night_hatch: false,
             night: false,
             season: Season::Spring,
             weather: Weather::Clear,
@@ -564,6 +568,7 @@ impl Pet {
 
     fn hatch(&mut self) {
         self.species = self.nest.pick(self.weather);
+        self.night_hatch = self.night;
         let names = &self.info().names;
         self.name = names[gen_range(0, names.len())].clone();
         self.phase = Phase::Alive;
@@ -1001,6 +1006,17 @@ mod tests {
         assert!(p.info().names.contains(&p.name));
         assert!(p.personality.is_some());
         assert_eq!(p.stage(), Stage::Baby);
+        assert!(p.info().unlock.is_none(), "a new player's egg holds a starter");
+        assert!(!p.night_hatch);
+    }
+
+    #[test]
+    fn eggs_remember_hatching_at_night() {
+        let mut p = Pet::new_egg();
+        p.night = true;
+        p.tick(EGG_TIME + 1.0, &mut Vec::new());
+        assert_eq!(p.phase, Phase::Alive);
+        assert!(p.night_hatch);
     }
 
     #[test]
