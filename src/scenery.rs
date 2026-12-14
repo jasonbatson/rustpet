@@ -104,6 +104,9 @@ pub fn draw(v: &View, area: Area, scene: Scene, t: f32) {
         "bridge" => bridge(&p, t),
         "vault" => vault(&p, t),
         "peak" => peak(&p, t),
+        "ruin" => ruin(&p, t),
+        "quarry" => quarry(&p, t),
+        "cliff" => cliff(&p, t),
         _ => meadow(&p, t),
     }
 }
@@ -174,6 +177,20 @@ impl Painter<'_> {
     fn bands(&self, cols: &[&str], h: f32) {
         for (i, c) in cols.iter().enumerate() {
             self.r(0.0, i as f32 * h, W, h, c);
+        }
+    }
+
+    /// Translucent rectangle: `col` at opacity `a`.
+    fn ra(&self, x: f32, y: f32, w: f32, h: f32, col: &str, a: f32) {
+        let c = hex(col);
+        self.c(x, y, w, h, Color::new(c.r, c.g, c.b, a));
+    }
+
+    /// Filled circle.
+    fn disc(&self, cx: f32, cy: f32, rad: f32, col: &str) {
+        for dy in -(rad as i32)..=(rad as i32) {
+            let half = (rad * rad - (dy * dy) as f32).max(0.0).sqrt().round();
+            self.r(cx - half, cy + dy as f32, half * 2.0, 1.0, col);
         }
     }
 
@@ -608,6 +625,183 @@ fn peak(p: &Painter, t: f32) {
     }
 }
 
+fn ruin(p: &Painter, t: f32) {
+    p.bands(&["0e0c1e", "141230", "1c1a40", "26244e", "302e5a", "3a3866"], 12.0);
+    p.r(0.0, 72.0, W, 28.0, "3a3866");
+    for (dx, dy) in p.a.tiles(W, 46.0) {
+        for i in 0..26 {
+            let col = if i % 3 == 0 { "8a8ac0" } else { "c8c8f0" };
+            p.r((rnd(i) * W).floor() + dx, (rnd(i + 50) * 46.0).floor() + dy, 1.0, 1.0, col);
+        }
+    }
+    // A full moon.
+    p.glow(122.0, 20.0, 20.0, hex("e8e4ff"));
+    p.disc(122.0, 20.0, 9.0, "e8e4f8");
+    p.r(117.0, 15.0, 3.0, 3.0, "c8c4e0");
+    p.r(125.0, 23.0, 3.0, 2.0, "c8c4e0");
+    p.r(121.0, 25.0, 2.0, 2.0, "c8c4e0");
+    // A ruined abbey wall, crumbling toward the right, with two arches.
+    for (i, h) in [0, 2, 1, 3, 2, 4, 3, 5, 4, 8, 10, 14, 12, 16, 13].into_iter().enumerate() {
+        p.r((14.0 + i as f32 * 4.4).round(), 34.0 + h as f32, 5.0, 48.0 - h as f32, "2a2840");
+    }
+    p.r(22.0, 46.0, 18.0, 36.0, "141224");
+    p.tri(31.0, 36.0, 10.0, 0.9, "141224");
+    p.r(52.0, 50.0, 18.0, 32.0, "141224");
+    p.r(10.0, 76.0, 74.0, 6.0, "22203a");
+    for i in 0..6 {
+        p.r(12.0 + i as f32 * 12.0, 74.0 + (i % 2) as f32 * 2.0, 5.0, 3.0, "34324c");
+    }
+    // Leaning gravestones.
+    for (gx, lean) in [(96.0, 0.0), (110.0, 1.0), (140.0, -1.0)] {
+        let x = gx + lean;
+        p.r(x, 68.0, 8.0, 14.0, "4a4860");
+        p.mound(x + 4.0, 69.0, 4.0, 3.0, "4a4860");
+        p.r(x + 3.0, 71.0, 2.0, 6.0, "34324c");
+        p.r(x + 1.0, 73.0, 6.0, 2.0, "34324c");
+    }
+    // A dead tree.
+    p.r(150.0, 44.0, 3.0, 38.0, "1a1828");
+    for (bx, by, bw) in [(143.0, 48.0, 8.0), (152.0, 54.0, 7.0), (146.0, 60.0, 5.0)] {
+        p.r(bx, by, bw, 1.0, "1a1828");
+    }
+    // Wisps bobbing among the ruins.
+    for (i, (wx, wy)) in [(44.0, 58.0), (88.0, 50.0), (130.0, 60.0), (70.0, 40.0)].into_iter().enumerate() {
+        let y = wy + ((t * 1.3 + i as f32 * 1.7).sin() * 2.0).round();
+        p.glow(wx, y, 6.0, hex("70f0ff"));
+        p.r(wx, y, 2.0, 2.0, "b8fbff");
+    }
+    p.ground("1e1c30", "2e2c46", "161424");
+    // Low mist drifting along the ground.
+    let span = p.a.x1 - p.a.x0 + 60.0;
+    for dx in p.sideways() {
+        for i in 0..5 {
+            let x = (rnd(i + 9) * W + dx - p.a.x0 + t * 3.0).rem_euclid(span) + p.a.x0 - 50.0;
+            p.ra(x, 78.0 + (i % 3) as f32 * 5.0, 50.0, 2.0, "c8c8f0", 0.18);
+        }
+    }
+}
+
+fn quarry(p: &Painter, t: f32) {
+    p.bands(&["7ab0e0", "8abce6", "9ac8ec", "aad2f0"], 10.0);
+    p.r(0.0, 40.0, W, 60.0, "aad2f0");
+    p.clouds(t, "f4f8ff");
+    // Terraced cliff, three steps, with cut lines.
+    for (i, (y, face, shade)) in
+        [(30.0, "b8aa94", "9a8c76"), (46.0, "a89a82", "8a7c66"), (62.0, "988a72", "7a6c58")].into_iter().enumerate()
+    {
+        p.r(0.0, y, W, G - y, face);
+        p.r(0.0, y, W, 2.0, "d4c8b0");
+        for x in p.a.across(23.0) {
+            p.r(x + i as f32 * 7.0, y + 3.0, 1.0, 12.0, shade);
+        }
+    }
+    for dx in p.sideways() {
+        for i in 0..24 {
+            p.r((rnd(i) * W).floor() + dx, 32.0 + (rnd(i + 3) * 44.0).floor(), 3.0, 1.0, "8a7c66");
+        }
+    }
+    // Cut blocks stacked on the right; one carries a glowing rune.
+    for (bx, by) in [(118.0, 70.0), (132.0, 70.0), (125.0, 58.0)] {
+        p.r(bx, by, 14.0, 12.0, "c4beb0");
+        p.r(bx, by, 14.0, 1.0, "e0dacc");
+        p.r(bx + 12.0, by, 2.0, 12.0, "9a9488");
+    }
+    p.glow(132.0, 64.0, 5.0 + (t * 2.0).sin() * 1.5, hex("5ad0f0"));
+    p.r(131.0, 62.0, 2.0, 4.0, "5ad0f0");
+    p.r(130.0, 63.0, 4.0, 2.0, "5ad0f0");
+    // A wooden crane lowering a block, swaying a little.
+    p.r(20.0, 30.0, 3.0, 52.0, "7a5230");
+    p.r(20.0, 30.0, 34.0, 3.0, "7a5230");
+    for i in 0..10 {
+        p.r(23.0 + i as f32, 33.0 + i as f32, 1.0, 1.0, "6a4428");
+    }
+    let sway = ((t * 0.8).sin() * 1.0).round();
+    p.r(50.0, 33.0, 1.0, 18.0, "3e3226");
+    p.r(45.0 + sway, 51.0, 12.0, 8.0, "c4beb0");
+    p.r(45.0 + sway, 51.0, 12.0, 1.0, "e0dacc");
+    p.ground("8a7c66", "a89a82", "6a5c48");
+    for dx in p.sideways() {
+        for i in 0..7 {
+            p.r(8.0 + i as f32 * 22.0 + dx, 86.0 + (i % 3) as f32 * 3.0, 3.0, 2.0, "a89a82");
+        }
+    }
+}
+
+fn cliff(p: &Painter, t: f32) {
+    p.bands(&["1a1e2e", "222838", "2a3244", "343e52", "3e4a60"], 10.0);
+    p.r(0.0, 50.0, W, 50.0, "3e4a60");
+    for dx in p.sideways() {
+        for (cx, cy, rx) in [(20.0, 14.0, 30.0), (70.0, 8.0, 36.0), (124.0, 16.0, 34.0), (160.0, 6.0, 24.0)] {
+            p.mound(cx + dx, cy + 8.0, rx, 10.0, "2c3448");
+            p.mound(cx + 6.0 + dx, cy + 10.0, rx * 0.7, 6.0, "3a4458");
+        }
+    }
+    // Lightning out at sea every few seconds, lighting up the sky.
+    let flash = t.rem_euclid(7.0) < 0.25;
+    if flash {
+        p.ra(p.a.x0, p.a.y0, p.a.x1 - p.a.x0, 56.0 - p.a.y0, "c8d0ff", 0.12);
+        p.glow(67.0, 38.0, 22.0, hex("fff2a8"));
+        let bolt = [(70.0, 20.0), (66.0, 28.0), (72.0, 28.0), (64.0, 42.0), (70.0, 42.0), (62.0, 56.0)];
+        for w in bolt.windows(2) {
+            let ((x0, y0), (x1, y1)): ((f32, f32), (f32, f32)) = (w[0], w[1]);
+            let n = (x1 - x0).abs().max((y1 - y0).abs());
+            for k in 0..=n as i32 {
+                let f = k as f32 / n;
+                p.r((x0 + (x1 - x0) * f).round(), (y0 + (y1 - y0) * f).round(), 2.0, 1.0, "fff2a8");
+            }
+        }
+    }
+    // The sea to the horizon, with whitecaps rolling in.
+    p.r(0.0, 56.0, W, 26.0, "24405a");
+    p.r(0.0, 56.0, W, 1.0, "34506a");
+    let span = p.a.x1 - p.a.x0 + 10.0;
+    for dx in p.sideways() {
+        for i in 0..14 {
+            let x = (i as f32 * 23.0 + dx - p.a.x0 + t * 6.0).rem_euclid(span) + p.a.x0 - 6.0;
+            p.r(x, 60.0 + (i * 7 % 18) as f32, 6.0, 1.0, "6a90b0");
+        }
+    }
+    // A low rocky headland on the right, running off the edge, with waves
+    // breaking at its foot.
+    let right = p.a.x1;
+    p.r(112.0, 58.0, right - 112.0, 24.0, "34343e");
+    p.r(118.0, 54.0, right - 118.0, 4.0, "34343e");
+    p.r(108.0, 66.0, 6.0, 16.0, "34343e");
+    p.r(118.0, 54.0, right - 118.0, 1.0, "4a4a56");
+    for i in 0..5 {
+        p.r(114.0 + i as f32 * 9.0, 60.0 + (i % 3) as f32 * 6.0, 5.0, 1.0, "2a2a32");
+    }
+    for i in 0..4 {
+        let h = 3.0 + ((t * 3.0 + i as f32).sin() > 0.0) as i32 as f32;
+        p.mound(106.0 + i as f32 * 3.0, 70.0 + (i % 2) as f32, 3.0, h, "c8dceb");
+    }
+    // The lighthouse, its beam sweeping out to sea and back.
+    p.r(141.0, 32.0, 8.0, 22.0, "e8e4d4");
+    p.r(146.0, 32.0, 3.0, 22.0, "c8c4b4");
+    for sy in [36.0, 44.0] {
+        p.r(141.0, sy, 8.0, 3.0, "d04040");
+    }
+    p.r(139.0, 30.0, 12.0, 2.0, "3a3a48");
+    p.r(140.0, 25.0, 10.0, 5.0, "3a3a48");
+    p.r(142.0, 26.0, 6.0, 3.0, "fff2a8");
+    p.mound(145.0, 25.0, 5.0, 3.0, "3a3a48");
+    p.glow(145.0, 27.0, 14.0, hex("fff2a8"));
+    let sweep = (t * 0.8).sin();
+    let (dir, len) = if sweep > 0.0 { (-1.0, 40.0 * sweep) } else { (1.0, -12.0 * sweep) };
+    for k in 0..len as i32 {
+        let k = k as f32;
+        let half = (0.5 + k * 0.15).round();
+        let x = if dir < 0.0 { 141.0 - k * 1.5 - 2.0 } else { 149.0 + k * 1.5 };
+        p.ra(x, 27.0 - half, 2.0, 1.0 + half * 2.0, "fff2a8", 0.14);
+    }
+    p.ground("3a3a46", "4e4e5c", "2a2a34");
+    for dx in p.sideways() {
+        for i in 0..6 {
+            p.r(8.0 + i as f32 * 26.0 + dx, 84.0 + (i % 2) as f32 * 4.0, 7.0, 2.0, "2e4a3a");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,9 +809,7 @@ mod tests {
     #[test]
     fn every_scene_has_a_name() {
         let names: Vec<_> = all().map(name).collect();
-        // Every species has a scene except the secret ones.
-        let open = Species::all().filter(|s| !s.info().secret).count();
-        assert_eq!(names.len(), open + 1);
+        assert_eq!(names.len(), Species::count() + 1);
         assert!(names.iter().all(|n| !n.is_empty()));
         assert!(all().all(|s| text_fits(short_name(s))));
         assert_eq!(name(Some(Species::named("Dragon"))), "Dragon's Peak");
@@ -633,6 +825,6 @@ mod tests {
 
     /// Thumbnail labels must fit under a 48-pixel thumbnail.
     fn text_fits(s: &str) -> bool {
-        crate::art::text_width(s) <= 48.0
+        crate::art::text_width(s) <= 36.0
     }
 }

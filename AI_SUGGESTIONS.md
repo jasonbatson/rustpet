@@ -94,9 +94,12 @@ The `unlock` key makes more of these cheap. Ideas, by kind of condition:
   condition doesn't feel random.
 - **A secret egg sprite**: a different egg when the next hatch is certain to
   be a newly unlocked monster.
-- **Backgrounds** for the Wraith, Golem and Storm Elemental. Backgrounds are
-  drawn in code (`scenery.rs`), so each needs a new scenery kind: a haunted
-  ruin, a quarry, a storm-swept cliff.
+- ~~**Backgrounds** for the Wraith, Golem and Storm Elemental~~ ✅ Done: the
+  Haunted Ruin, Stone Quarry and Storm Cliff, and the picker now shows four
+  thumbnails a row. Two other mock-ups weren't built: a **Moonlit Chapel**
+  (indoors, a stained-glass window throwing moonbeams over broken pews) and
+  a **Rune Sanctum** (indoors, rune-banded pillars, a carved stone face and a
+  glowing rune circle). They'd suit mastery forms or a future unlock.
 - **Achievements**: "Hatch all three secret monsters", or one for each.
 - **Legacy eggs** (see Breeding, Section 5): what the last pet became raises
   the odds of a related egg, such as more undead eggs after a Lich.

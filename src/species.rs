@@ -17,9 +17,9 @@ use std::sync::OnceLock;
 const BUILTIN: &str = include_str!("../assets/species.txt");
 
 /// Scenery kinds a species' `scene` can name; drawn by `scenery.rs`.
-pub const SCENE_KINDS: [&str; 11] = [
+pub const SCENE_KINDS: [&str; 14] = [
     "meadow", "cave", "swamp", "mine", "war_camp", "crypt", "inferno", "grove", "bridge", "vault",
-    "peak",
+    "peak", "ruin", "quarry", "cliff",
 ];
 
 /// A lifetime care count kept in the journal.

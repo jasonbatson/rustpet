@@ -31,7 +31,7 @@
 #   disguise  Stays in one spot and sometimes hides as this sprite.
 #   scene     Background unlocked by hatching it: a built-in scenery kind
 #             (meadow cave swamp mine war_camp crypt inferno grove bridge
-#             vault peak), its name, then "|" and a short label.
+#             vault peak ruin quarry cliff), its name, then "|" and a short label.
 #   unlock    It only hatches once this is met, and the bestiary says how.
 #             Once met, it stays unlocked for good. One of:
 #               graves <n>        n monsters in the graveyard
@@ -243,6 +243,7 @@ boredom  1.4
 dirt     0.6
 talent   magic
 flags    night_growth secret
+scene    ruin Haunted Ruin | Ruin
 unlock   graves 5
 
 @Golem
@@ -259,6 +260,7 @@ tire     0.7
 regen    0.7
 talent   strength
 flags    never_sick secret
+scene    quarry Stone Quarry | Quarry
 unlock   forms 15
 
 @Storm
@@ -274,4 +276,5 @@ boredom  1.1
 tire     1.2
 talent   speed
 flags    loves_rain secret
+scene    cliff Storm Cliff | Cliff
 unlock   weather storm

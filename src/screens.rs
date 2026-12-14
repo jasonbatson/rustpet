@@ -91,8 +91,8 @@ fn footer(v: &View, hint: &str, mouse: (f32, f32), focused: bool, arrows: bool) 
 
 /// Where the `i`th scene thumbnail sits on the picker screen.
 pub fn scene_rect(i: usize) -> Rect {
-    let (col, row) = ((i % 3) as f32, (i / 3) as f32);
-    Rect::new(5.0 + col * 52.0, 20.0 + row * 41.0, 48.0, 30.0)
+    let (col, row) = ((i % 4) as f32, (i / 4) as f32);
+    Rect::new(3.0 + col * 39.0, 18.0 + row * 34.0, 36.0, 22.5)
 }
 
 /// The background picker. Returns nothing; clicks are handled by the caller
@@ -121,7 +121,7 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32, focus: Opti
             scenery::draw(&v.sub(r.x, r.y, r.w / scenery::W), scenery::Area::DESIGN, scene, t);
         } else {
             v.rect(r.x, r.y, r.w, r.h, hex(SILHOUETTE));
-            text(v, "?", r.x + 23.0, r.y + 12.0, dim);
+            text(v, "?", r.x + 17.0, r.y + 9.0, dim);
         }
         let label = if open { scenery::short_name(scene) } else { "???" };
         let label = label.to_uppercase();
@@ -476,5 +476,14 @@ mod tests {
         assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
         let open = Species::all().filter(|s| !s.info().secret).count();
         assert!(bestiary_per_page(200.0) >= open, "the species that aren't secret fit without scrolling");
+    }
+
+    #[test]
+    fn every_background_fits_in_the_picker() {
+        let n = crate::scenery::all().count();
+        let last = scene_rect(n - 1);
+        // Each thumbnail has its label 3 pixels below it, 5 tall.
+        assert!(last.y + last.h + 3.0 + 5.0 <= footer_rect(200.0).y, "{n} scenes run into the footer");
+        assert!((0..n).all(|i| scene_rect(i).x >= 1.0 && scene_rect(i).x + scene_rect(i).w <= VW - 1.0));
     }
 }

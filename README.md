@@ -199,8 +199,7 @@ hatch again at its usual odds. Their rarity shows as "Secret".
 The Storm Elemental needs no unlock, only the weather: the first egg that
 hatches during a storm is certain to be one. After that, an egg hatching in a
 storm has about a 1 in 6 chance once most monsters are unlocked (none in any
-other weather). Secret monsters have no
-background of their own yet.
+other weather).
 
 #### Wraith
 A hooded ghost with glowing eyes and a wisp of a tail. Wraiths eat and dirty
@@ -534,7 +533,7 @@ pet. Time keeps passing while the journal is open.
 
 ## Backgrounds
 
-Your pet starts out in the **Meadow**. Every everyday species you hatch unlocks a themed
+Your pet starts out in the **Meadow**. Every species you hatch unlocks a themed
 background, which stays unlocked for good:
 
 | Background     | Unlocked by | Scene                                               |
@@ -550,6 +549,9 @@ background, which stays unlocked for good:
 | Troll Bridge   | Troll       | Under a stone bridge, beside a flowing river        |
 | Treasure Vault | Mimic       | Heaps of gold, a chest, torches and a banner        |
 | Dragon's Peak  | Baby Dragon | A mountaintop above a sea of clouds at sunset       |
+| Haunted Ruin   | Wraith      | A moonlit abbey ruin, leaning graves, wisps and mist |
+| Stone Quarry   | Golem       | Terraced cliffs, cut blocks with a glowing rune, a crane |
+| Storm Cliff    | Storm Elemental | A stormy sea with lightning, a lighthouse sweeping its beam |
 
 Open the picker with the picture icon or **S**. It shows a live thumbnail of
 each background you've unlocked; locked ones show as `???`, with a hint about
