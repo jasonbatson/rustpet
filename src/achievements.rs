@@ -22,6 +22,9 @@ pub struct Counts {
     pub cleaned: u32,
     /// Training drills finished.
     pub trained: u32,
+    /// Coins earned and spent.
+    pub earned: u32,
+    pub spent: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]

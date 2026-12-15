@@ -41,11 +41,6 @@ impl Volume {
         self == Volume::On
     }
 
-    /// The music button: turns the music off, or turns sound back on.
-    pub fn toggle_music(self) -> Volume {
-        if self.music() { Volume::NoMusic } else { Volume::On }
-    }
-
     fn effects(self) -> bool {
         self != Volume::Muted
     }
@@ -85,13 +80,15 @@ pub enum Sfx {
     Rune2,
     Rune3,
     Rune4,
+    /// Coins earned or spent.
+    Coin,
 }
 
 impl Sfx {
     /// The spell drill's runes' notes, in order.
     pub const RUNES: [Sfx; 4] = [Sfx::Rune1, Sfx::Rune2, Sfx::Rune3, Sfx::Rune4];
 
-    const ALL: [Sfx; 25] = [
+    const ALL: [Sfx; 26] = [
         Sfx::Tap,
         Sfx::Hatch,
         Sfx::Eat,
@@ -117,6 +114,7 @@ impl Sfx {
         Sfx::Rune2,
         Sfx::Rune3,
         Sfx::Rune4,
+        Sfx::Coin,
     ];
 
     fn notes(self) -> Vec<Note> {
@@ -185,6 +183,8 @@ impl Sfx {
             Sfx::Rune2 => vec![blip(0.0, 0.25, hz("E5"), hz("E5"), Triangle, 0.3)],
             Sfx::Rune3 => vec![blip(0.0, 0.25, hz("G5"), hz("G5"), Triangle, 0.3)],
             Sfx::Rune4 => vec![blip(0.0, 0.25, hz("C6"), hz("C6"), Triangle, 0.3)],
+            // A two-note chime, short then ringing.
+            Sfx::Coin => vec![blip(0.0, 0.06, hz("B5"), hz("B5"), sq, 0.15), blip(0.06, 0.3, hz("E6"), hz("E6"), sq, 0.15)],
         }
     }
 }
@@ -423,10 +423,6 @@ impl Audio {
         self.volume = volume;
     }
 
-    pub fn music_on(&self) -> bool {
-        self.volume.music()
-    }
-
     pub fn play(&self, sfx: Sfx) {
         if self.volume.effects() {
             let i = Sfx::ALL.iter().position(|s| *s == sfx).expect("every effect is in ALL");
@@ -505,8 +501,5 @@ mod tests {
         assert_eq!(v, Volume::On);
         assert!(Volume::NoMusic.effects() && !Volume::NoMusic.music());
         assert!(!Volume::Muted.effects());
-        assert_eq!(Volume::On.toggle_music(), Volume::NoMusic);
-        assert_eq!(Volume::NoMusic.toggle_music(), Volume::On);
-        assert_eq!(Volume::Muted.toggle_music(), Volume::On);
     }
 }

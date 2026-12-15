@@ -6,6 +6,7 @@ use crate::games::{Cue, Game, Kind};
 use crate::journal::Journal;
 use crate::pet::{Food, Pet, Phase, Reaction, Stage};
 use crate::scene::need;
+use crate::shop::{self, Prompt};
 use crate::scenery;
 use crate::training::{Beat, Drill, Stat, ROUNDS};
 use crate::weather::{self, Season, Weather};
@@ -55,8 +56,9 @@ pub const BOOK_RECT: Rect = icon_rect(0);
 pub const GRAVES_RECT: Rect = icon_rect(1);
 pub const SCENES_RECT: Rect = icon_rect(2);
 pub const STATS_RECT: Rect = icon_rect(3);
-/// Music on/off button, beside the journal shortcuts.
-pub const MUSIC_RECT: Rect = icon_rect(4);
+/// The shop, beside the journal shortcuts. (Music is in Settings, and the V
+/// key.)
+pub const SHOP_RECT: Rect = icon_rect(4);
 pub const TROPHY_RECT: Rect = icon_rect(5);
 pub const SETTINGS_RECT: Rect = icon_rect(6);
 
@@ -66,7 +68,7 @@ pub const ICONS: [(Rect, &str); 7] = [
     (GRAVES_RECT, "ico_grave"),
     (SCENES_RECT, "ico_scene"),
     (STATS_RECT, "ico_stats"),
-    (MUSIC_RECT, "ico_music"),
+    (SHOP_RECT, "ico_shop"),
     (TROPHY_RECT, "ico_trophy"),
     (SETTINGS_RECT, "ico_gear"),
 ];
@@ -207,6 +209,19 @@ pub enum Screen {
     Stats,
     Settings,
     Achievements,
+    Shop,
+}
+
+/// What the shop screen is showing.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct ShopState {
+    /// The UNLOCKS tab rather than the EGGS tab.
+    pub unlocks: bool,
+    /// Picking the species for a Kindred Egg.
+    pub kindred: bool,
+    /// A question before buying, and its keyboard cursor.
+    pub prompt: Option<Prompt>,
+    pub prompt_cursor: usize,
 }
 
 pub struct Particle {
@@ -285,6 +300,7 @@ pub struct Ui {
     pub eating: &'static str,
     /// Whether the pet was chubby last frame, to announce changes.
     pub chubby: Option<bool>,
+    pub shop: ShopState,
 }
 
 impl Ui {
@@ -377,6 +393,15 @@ impl Ui {
             }
             Beat::Done => {}
         }
+    }
+
+    /// Pay the player `n` coins, with a chime and coins flying from the pet.
+    /// Saves the journal.
+    pub fn pay(&mut self, journal: &mut Journal, n: u32) {
+        journal.earn(n);
+        journal.save();
+        self.audio.play(Sfx::Coin);
+        self.burst("coin", n.min(8) as usize);
     }
 
     pub fn say(&mut self, msg: impl Into<String>) {
@@ -481,15 +506,17 @@ pub fn tick_drill(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, dt: f32) {
     }
     if let Some(hits) = score {
         ui.drill = None;
-        let result = pet.train(stat, hits);
-        if result.1 == Reaction::Trained {
+        let (msg, reaction) = pet.train(stat, hits);
+        ui.react((msg.clone(), reaction));
+        if reaction == Reaction::Trained {
             journal.counts.trained += 1;
-            journal.save();
             if hits == ROUNDS {
                 ui.burst("sparkle", 12);
             }
+            let pay = shop::drill_pay(hits, ROUNDS);
+            ui.pay(journal, pay);
+            ui.say(format!("{msg} +{}", shop::coins(pay)));
         }
-        ui.react(result);
         pet.save();
     }
 }
@@ -510,15 +537,17 @@ pub fn tick_game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, dt: f32) {
     }
     if let Some((hits, of)) = score {
         ui.game = None;
-        let result = pet.play(hits, of);
-        if result.1 == Reaction::Played {
+        let (msg, reaction) = pet.play(hits, of);
+        ui.react((msg.clone(), reaction));
+        if reaction == Reaction::Played {
             journal.counts.played += 1;
-            journal.save();
             if hits >= of {
                 ui.burst("sparkle", 12);
             }
+            let pay = shop::game_pay(hits, of);
+            ui.pay(journal, pay);
+            ui.say(format!("{msg} +{}", shop::coins(pay)));
         }
-        ui.react(result);
         pet.save();
     }
 }

@@ -47,6 +47,10 @@
 #               hatch night       an egg hatches at night
 #               weather <kind>    only hatches when its egg hatches in that
 #                                 weather (clear, cloudy, rain, storm, snow)
+#               bought <price> <name>
+#                                 sold in the shop's UNLOCKS tab for <price>
+#                                 coins, as an item called <name> (a
+#                                 "Mystery Egg" if no name is given)
 #             An unlocked species joins the others at its weight, except a
 #             secret one (see flags), whose first hatch is certain.
 #   flags     Any of:
@@ -208,7 +212,7 @@ tire     0.7
 disguise mimic_closed
 talent   strength
 scene    vault Treasure Vault | Vault
-unlock   achievements 8
+unlock   bought 150 Strange Chest
 
 @Dragon
 name     Baby Dragon

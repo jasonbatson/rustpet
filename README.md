@@ -75,7 +75,7 @@ special rules of their own.
 | Imp         | 9%           | Uncommon  | Knocks things over        | Magic     | Raising a neglected adult    |
 | Myconid     | 7%           | Rare      | Grows faster in the dark  | Magic     | An egg hatching at night     |
 | Troll       | 6%           | Rare      | Heals fast, eats lots     | Strength  | Curing 10 sicknesses         |
-| Mimic       | 3%           | Very rare | Pretends to be a chest    | Strength  | Earning 8 achievements       |
+| Mimic       | 3%           | Very rare | Pretends to be a chest    | Strength  | Buying the Strange Chest     |
 | Baby Dragon | 1%           | Legendary | Huge appetite, never sick | All three | Raising a Wyrmcaller         |
 
 The hatch chances are for when every monster is unlocked; until then, the
@@ -91,7 +91,8 @@ sicknesses"). When one unlocks, the book icon flashes and the game says "A new
 monster can hatch now!". It then joins the pool at its usual odds, so a rare
 one may still take a while to turn up. The Baby Dragon's unlock gets a line
 of its own, "Something legendary stirs...": a Kobold that masters Magic
-becomes a Wyrmcaller, and calls the dragons.
+becomes a Wyrmcaller, and calls the dragons. The Mimic is the one monster you
+buy: the **Strange Chest** in the [shop](#coins-and-the-shop) lets it out.
 
 If you played before unlocks existed, every monster you had already hatched
 stays unlocked.
@@ -287,6 +288,7 @@ down.
 | O         | ⚙      | Open or close Settings (sound, speed, background, notifications)       |
 | G         | 🪦     | Open or close the Graveyard                                            |
 | S         | 🖼     | Open or close the background picker                                    |
+| K         | 💰     | Open or close the [shop](#coins-and-the-shop)                          |
 | T         |        | Change the game speed (see [Game speed](#game-speed))                  |
 | V         |        | Cycle sound: sound and music on, music off, or everything off          |
 | Esc       |        | Close a menu, stop a game or training drill, or close the open journal screen; otherwise save and quit |
@@ -498,10 +500,53 @@ asleep and waking up, growing up, evolving, dying, and thunder in a storm. Like
 a real Tamagotchi, the pet **beeps when it needs something** new.
 
 A cheerful tune plays while your pet is awake and fades into a lullaby while
-it sleeps. Click the **music note** in the top-left of the play area to turn
-the music off or on (it's crossed out while the music is off). Press **V** to
-cycle through sound and music on, music off, and everything off. The setting
-is kept in the journal.
+it sleeps. Press **V**, or change **SOUND** in Settings, to cycle through
+sound and music on, music off, and everything off. The setting is kept in the
+journal.
+
+## Coins and the shop
+
+Your pet earns **coins** as you play, shown in the top right of the play area:
+
+| How                                  | Coins                       |
+|--------------------------------------|-----------------------------|
+| A game from the Play menu            | 1 to 5 by score, 3 more for a perfect game |
+| A training drill                     | 1, or 2 for winning at least half its rounds |
+| A happy pet                          | 1 about every 5 minutes while it's awake and every need is above half |
+| Evolving, or mastering a stat        | 10                          |
+| Each achievement                     | 15                          |
+
+Coins come from playing, so time away with the game closed earns none. They
+belong to you rather than your pet: they're kept in the journal and carry over
+to every egg. Care is always free; coins only buy luck and unlocks.
+
+The **shop** (moneybag icon, or **K**) has two tabs. **EGGS** sells the egg
+your next pet hatches from. Each row shows its real hatch chances for the
+monsters you've unlocked so far (`???` for ones you haven't hatched yet):
+
+| Egg      | Price | What hatches                                                  |
+|----------|-------|---------------------------------------------------------------|
+| Plain    | free  | The usual odds, secret monsters included                     |
+| Speckled | 25    | Half as many Commons, twice as many Uncommons                 |
+| Glowing  | 60    | No Commons; Rare and rarer three times as likely              |
+| Ancient  | 150   | Only Rare and rarer, and Legendaries five times as likely     |
+| Kindred  | 30–120 | A monster you pick from those you've hatched, priced by rarity (no secrets or Legendaries) |
+| Secret   | 120   | A secret monster you've hatched before, in any weather. On sale once one has hatched |
+
+Paid eggs never hatch secret monsters, except the Secret Egg. After you choose
+an egg the shop asks whether to **gild** it: for 40 more, a gilded egg is
+shiny 1 in 8 instead of 1 in 50. (A gilded Plain egg costs just the 40.) An
+egg can't be bought if it has nothing it could hatch yet, such as an Ancient
+Egg before any rare monster is unlocked.
+
+A bought egg waits for the next egg to be laid, and only one can wait at a
+time. If the egg on screen hasn't been tapped yet, the bought egg takes its
+place straight away. When a secret monster has just unlocked, the next egg is
+still the plain one that hatches it, and the bought egg comes after.
+
+**UNLOCKS** sells monsters that are unlocked by buying them: for now, the
+**Strange Chest** (150 coins), which lets out the Mimic. A mod can sell its own
+monster with `unlock bought <price> <name>`.
 
 ## Notifications
 

@@ -16,6 +16,7 @@ mod platform;
 mod save;
 mod scenery;
 mod screens;
+mod shop;
 mod species;
 mod training;
 mod weather;
@@ -151,6 +152,7 @@ async fn main() {
         menu_t: 0.0,
         eating: "meat",
         chubby: None,
+        shop: ui::ShopState::default(),
     };
 
     let mut pet = match save::load(!scenery::outdoors(journal.scene()), journal.speed, journal.nest()) {
@@ -167,17 +169,16 @@ async fn main() {
             }
             p
         }
-        Err(save::LoadError::Missing) => {
-            ui.say("An egg! Tap it to warm it.");
-            Pet::new_egg()
-        }
-        Err(save::LoadError::TooNew(_)) => {
-            ui.say("Save is from a newer game. Backed up.");
-            Pet::new_egg()
-        }
-        Err(save::LoadError::Corrupt(_)) => {
-            ui.say("Save was damaged. Backed up.");
-            Pet::new_egg()
+        Err(e) => {
+            ui.say(match e {
+                save::LoadError::Missing => "An egg! Tap it to warm it.",
+                save::LoadError::TooNew(_) => "Save is from a newer game. Backed up.",
+                save::LoadError::Corrupt(_) => "Save was damaged. Backed up.",
+            });
+            let mut p = Pet::new_egg();
+            p.egg = journal.take_egg();
+            journal.save();
+            p
         }
     };
 
@@ -253,6 +254,7 @@ async fn main() {
                 Event::FellAsleep => Sfx::Sleep,
                 Event::WokeUp => Sfx::Wake,
                 Event::Died => Sfx::Die,
+                Event::Coin => Sfx::Coin,
             });
             match e {
                 Event::Hatched => {
@@ -271,6 +273,9 @@ async fn main() {
                 Event::Evolved => {
                     ui.flash = 1.0;
                     ui.burst("sparkle", 12);
+                    journal.earn(shop::EVOLVE_PAY);
+                    journal.save();
+                    ui.burst("coin", 6);
                     let msg = format!("{} became a {}!", pet.name, pet.title());
                     notices.event(&pet.name, &msg, away, notify);
                     ui.say(msg);
@@ -278,6 +283,9 @@ async fn main() {
                 Event::Mastered => {
                     ui.flash = 1.0;
                     ui.burst("sparkle", 20);
+                    journal.earn(shop::EVOLVE_PAY);
+                    journal.save();
+                    ui.burst("coin", 6);
                     ui.say(format!("{} became a {}!", pet.name, pet.title()));
                 }
                 Event::BecameElder => ui.say(format!("{} is getting old...", pet.name)),
@@ -295,6 +303,15 @@ async fn main() {
                     notices.event(&pet.name, &msg, away, notify);
                     ui.say(msg);
                     pet.save();
+                }
+                Event::Coin => {
+                    journal.earn(1);
+                    journal.save();
+                    ui.spawn("coin", ui.pet_x - 2.0, ui.lay.ground_y() - 40.0, 0.0, -12.0, 1.2);
+                    // Quietly, unless the message bar is free.
+                    if ui.msg_t <= 0.0 {
+                        ui.say(format!("{} is happy! +1 coin", pet.name));
+                    }
                 }
             }
         }
@@ -335,7 +352,9 @@ async fn main() {
 
         let unlocked = journal.award(&pet);
         if !unlocked.is_empty() {
+            journal.earn(shop::ACHIEVEMENT_PAY * unlocked.len() as u32);
             journal.save();
+            ui.burst("coin", 6);
             ui.trophy_glow = 8.0;
             let more = if unlocked.len() > 1 { format!(" (+{})", unlocked.len() - 1) } else { String::new() };
             ui.say(format!("Achievement: {}{}", unlocked[0].name(), more));
@@ -363,13 +382,17 @@ async fn main() {
         ui::update_ui(&mut ui, &pet, dt);
         let focus = ui.page_focus();
         match ui.screen {
-            Screen::Game => scene::draw(&view, &ui, &pet, journal.scene(), mouse),
+            Screen::Game => scene::draw(&view, &ui, &pet, journal.scene(), journal.coins, mouse),
             Screen::Scenery => screens::draw_scenes(&view, &journal, mouse, get_time() as f32, focus),
             Screen::Bestiary => screens::draw_bestiary(&view, &ui.art, &journal, ui.scroll, mouse, focus, ui.mastery_tab),
             Screen::Settings => screens::draw_settings(&view, &journal, mouse, focus),
             Screen::Achievements => screens::draw_achievements(&view, &journal, ui.scroll, mouse, focus),
             Screen::Stats => screens::draw_stats(&view, &ui.art, &journal, &pet, mouse, focus),
             Screen::Graveyard => screens::draw_graveyard(&view, &ui.art, &journal, ui.scroll, mouse, focus),
+            Screen::Shop => {
+                let shop = screens::ShopView { state: ui.shop, weather: pet.weather, scroll: ui.scroll };
+                screens::draw_shop(&view, &ui.art, &journal, &shop, mouse, focus)
+            }
         }
         next_frame().await;
     }

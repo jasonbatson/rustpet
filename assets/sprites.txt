@@ -120,6 +120,8 @@ osdoccCccCccCodo
 ....oozzzzoo....
 ......oooo......
 
+# Bought eggs are the egg above in their own palettes: see "!pal egg_" below.
+
 @crack
 ................
 ................
@@ -307,14 +309,21 @@ ommmBmo
 ommmmmo
 ooooooo
 
-@ico_music
-...www.
-...w.ww
-...w..w
-...w...
-.www...
-wwww...
-.ww....
+@ico_shop
+..ooo..
+...o...
+.okkko.
+okkKkko
+okKKkko
+okkkkko
+.ooooo.
+
+@coin
+.ooo.
+okKko
+okkko
+okkko
+.ooo.
 
 @ico_meds
 ........
@@ -2012,3 +2021,13 @@ oBBBbbbo
 .oBbbbo.
 ..obbo..
 ...oo...
+
+# ---------------------------------------------------------------- shop eggs
+# Palettes for the eggs sold in the shop, over the "egg" sprite: y is the
+# shell, z its shading and x its spots. A gilded egg has a gold outline.
+!pal egg_speckled y f4ecd8 z d4c6a4 x 3a6ab0
+!pal egg_glowing y fff2a8 z f2c94c x ffffff o 8a6a10
+!pal egg_ancient y 8a8a99 z 5e5e70 x 3e3e4a
+!pal egg_kindred y ffd0e4 z e898b8 x d04080
+!pal egg_secret y 7a3ab0 z 4a1e7a x b070e0 o 0a0614
+!pal egg_gilded o d4a020

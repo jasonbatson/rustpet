@@ -7,6 +7,9 @@ use crate::pet::{DeathCause, Form, Pet, Phase, Species};
 use crate::training::Stat;
 use crate::platform;
 use crate::scenery;
+use crate::shop::{self, EggKind, Prompt, Ware};
+use crate::ui::ShopState;
+use crate::weather::Weather;
 use macroquad::prelude::*;
 
 /// Graves shown per page, on a screen `h` virtual pixels tall: 8 on the
@@ -467,6 +470,288 @@ pub fn draw_achievements(v: &View, j: &Journal, scroll: usize, mouse: (f32, f32)
     footer(v, "A: close", mouse, focus.is_some(), more);
 }
 
+/// The shop's two tabs, eggs and unlocks: clicking either switches to it.
+pub fn shop_tab_rect(unlocks: bool) -> Rect {
+    if unlocks { Rect::new(22.0, 15.0, 32.0, 9.0) } else { Rect::new(2.0, 15.0, 19.0, 9.0) }
+}
+
+/// Where the `i`th row of a shop tab sits.
+pub fn shop_row_rect(i: usize) -> Rect {
+    Rect::new(0.0, 25.0 + i as f32 * 26.0, VW, 26.0)
+}
+
+/// Species shown per page when picking a Kindred Egg, on a screen `h`
+/// virtual pixels tall: 10 on the smallest.
+pub fn kindred_per_page(h: f32) -> usize {
+    ((h - 11.0 - 25.0) / 16.0).floor().max(1.0) as usize
+}
+
+/// Where the `row`th species on the page sits when picking a Kindred Egg.
+pub fn kindred_row_rect(row: usize) -> Rect {
+    Rect::new(0.0, 25.0 + row as f32 * 16.0, VW, 16.0)
+}
+
+/// The box a shop prompt is drawn in.
+pub const PROMPT_RECT: Rect = Rect { x: 8.0, y: 60.0, w: VW - 16.0, h: 44.0 };
+
+/// The `i`th of a prompt's `n` buttons.
+pub fn prompt_button_rect(i: usize, n: usize) -> Rect {
+    let r = PROMPT_RECT;
+    let w = ((r.w - 8.0 - (n - 1) as f32 * 4.0) / n as f32).floor();
+    Rect::new(r.x + 4.0 + i as f32 * (w + 4.0), r.bottom() - 18.0, w, 14.0)
+}
+
+/// What the shop screen needs to know besides the journal.
+pub struct ShopView {
+    pub state: ShopState,
+    /// The weather now, which a few eggs' odds depend on.
+    pub weather: Weather,
+    /// First species shown when picking a Kindred Egg.
+    pub scroll: usize,
+}
+
+/// A price with a coin: gold if the player can afford it.
+fn price(v: &View, art: &Art, n: u32, coins: u32, right: f32, y: f32) {
+    let label = n.to_string();
+    let x = right - text_width(&label);
+    art.draw(v, "coin", &["common"], x - 7.0, y, 1.0, DrawOpts::default());
+    text(v, &label, x, y, if coins >= n { hex("f2c94c") } else { hex("8a8aa0") });
+}
+
+/// The hatch chances for the shop to show, as many as fit in `width`:
+/// "GOBLIN 38% SLIME 38% ...". Species never hatched show as "???".
+fn odds_line(j: &Journal, weather: Weather, kind: EggKind, width: f32) -> String {
+    let mut line = String::new();
+    let odds = shop::odds(&j.nest(), weather, kind);
+    for (i, (s, pct)) in odds.iter().enumerate() {
+        let name = if j.species.contains(s) { s.info().name.as_str() } else { "???" };
+        let part = format!("{}{} {pct}%", if line.is_empty() { "" } else { " " }, name);
+        let more = i + 1 < odds.len();
+        // Leave room for a trailing "..." if more won't fit.
+        if text_width(&format!("{line}{part}{}", if more { " ..." } else { "" })) > width {
+            line.push_str(" ...");
+            break;
+        }
+        line.push_str(&part);
+    }
+    line.to_uppercase()
+}
+
+/// The shop: eggs and unlocks to buy with coins.
+pub fn draw_shop(v: &View, art: &Art, j: &Journal, shop: &ShopView, mouse: (f32, f32), focus: Option<usize>) {
+    background(v);
+    let white = hex("f0f0f0");
+    let dim = hex("8a8aa0");
+    let gold = hex("f2c94c");
+    let m: Vec2 = mouse.into();
+    let st = shop.state;
+    // With a prompt open, the page under it doesn't react.
+    let (m, focus) = if st.prompt.is_some() { (vec2(-1.0, -1.0), None) } else { (m, focus) };
+
+    text(v, "SHOP", 4.0, 3.0, white);
+    let balance = j.coins.to_string();
+    let x = VW - 4.0 - text_width(&balance);
+    art.draw(v, "coin", &["common"], x - 7.0, 3.0, 1.0, DrawOpts::default());
+    text(v, &balance, x, 3.0, gold);
+
+    let mut hover: Option<String> = None;
+    let mut hint = "K: close  </>: tab";
+    let count;
+    if st.kindred {
+        text(v, "KINDRED EGG: PICK A MONSTER", 4.0, 17.0, white);
+        hint = "pick a monster";
+        let list = shop::kindred(j);
+        count = list.len();
+        let per_page = kindred_per_page(v.h);
+        for (i, s) in list.iter().enumerate().skip(shop.scroll).take(per_page) {
+            let r = kindred_row_rect(i - shop.scroll);
+            let over = focus == Some(i) || r.contains(m);
+            if over {
+                stripe(v, r.y, r.h, hex("3a3a58"));
+            } else if i % 2 == 0 {
+                stripe(v, r.y, r.h, hex("23233a"));
+            }
+            let info = s.info();
+            let base = PetSprite { sprite: &info.sprite, species: &info.sprite, look: None, shiny: false, cane: false };
+            art.draw_pet(v, &base, 3.0, r.y, 1.0, DrawOpts::default());
+            text(v, &info.name.to_uppercase(), 22.0, r.y + 2.0, white);
+            text(v, &s.rarity().to_uppercase(), 22.0, r.y + 9.0, dim);
+            let p = EggKind::Kindred(*s).price();
+            price(v, art, p, j.coins, VW - 4.0, r.y + 5.0);
+            if over {
+                hover = Some(format!("A {} egg for {p}", info.name));
+            }
+        }
+        if list.is_empty() {
+            text(v, "HATCH A MONSTER FIRST", 4.0, 30.0, dim);
+        }
+    } else {
+        for (tab, label) in [(false, "EGGS"), (true, "UNLOCKS")] {
+            let r = shop_tab_rect(tab);
+            let on = tab == st.unlocks;
+            text(v, label, r.x + 2.0, 17.0, if on || r.contains(m) { white } else { dim });
+            if on {
+                v.rect(r.x + 2.0, 23.0, text_width(label), 1.0, gold);
+            }
+        }
+        if let Some(next) = j.next_egg.filter(|_| !st.unlocks) {
+            let s = format!("NEXT: {}", next.name().to_uppercase().trim_end_matches(" EGG"));
+            text(v, &s, VW - 4.0 - text_width(&s), 17.0, gold);
+        }
+        let rows: Vec<Ware> = if st.unlocks {
+            shop::monsters().into_iter().map(Ware::Monster).collect()
+        } else {
+            EggKind::ROWS.into_iter().map(|kind| Ware::Egg(shop::Egg { kind, gilded: false })).collect()
+        };
+        count = rows.len();
+        for (i, ware) in rows.into_iter().enumerate() {
+            let r = shop_row_rect(i);
+            let over = focus == Some(i) || r.contains(m);
+            if over {
+                stripe(v, r.y, r.h, hex("3a3a58"));
+            } else if i % 2 == 0 {
+                stripe(v, r.y, r.h, hex("23233a"));
+            }
+            let (name, detail, right, blurb) = match ware {
+                Ware::Egg(egg) => egg_row(v, art, j, egg.kind, shop.weather, r),
+                Ware::Monster(s) => monster_row(v, art, j, s, r),
+            };
+            let cheapest = match ware {
+                Ware::Egg(e) if matches!(e.kind, EggKind::Kindred(_)) => {
+                    shop::kindred(j).into_iter().map(|s| EggKind::Kindred(s).price()).min().unwrap_or(0)
+                }
+                Ware::Egg(e) if e.kind == EggKind::Plain => shop::GILD_PRICE,
+                w => w.price(),
+            };
+            let blocked = right.is_some() || detail.1;
+            let bright = !blocked && j.coins >= cheapest;
+            text(v, &name.to_uppercase(), 22.0, r.y + 5.0, if bright { white } else { dim });
+            text(v, &detail.0.to_uppercase(), 22.0, r.y + 14.0, dim);
+            match right {
+                Some(label) => text(v, label, VW - 4.0 - text_width(label), r.y + 5.0, if label == "WAITING" { gold } else { dim }),
+                None => {
+                    price(v, art, cheapest, j.coins, VW - 4.0, r.y + 5.0);
+                    // The Kindred row's price depends on the monster, and
+                    // the Plain egg is free unless gilded.
+                    let label = match ware {
+                        Ware::Egg(e) if matches!(e.kind, EggKind::Kindred(_)) => "FROM",
+                        Ware::Egg(e) if e.kind == EggKind::Plain => "GILD",
+                        _ => "",
+                    };
+                    let x = VW - 4.0 - text_width(&cheapest.to_string()) - 8.0 - text_width(label);
+                    text(v, label, x, r.y + 5.0, dim);
+                }
+            }
+            if over {
+                hover = Some(blurb);
+            }
+        }
+        if count == 0 {
+            text(v, "NOTHING FOR SALE YET", 4.0, 30.0, dim);
+        }
+    }
+
+    let back = focus == Some(count);
+    let arrows = st.kindred && count > kindred_per_page(v.h);
+    footer(v, hover.as_deref().unwrap_or(hint), mouse, back, arrows);
+
+    if let Some(p) = st.prompt {
+        draw_prompt(v, p, j.coins, mouse, st.prompt_cursor);
+    }
+}
+
+/// Draw an egg's row: its sprite, and return its name, its second line (and
+/// whether that line says why it can't be bought), what goes in place of a
+/// price, if anything, and its footer text.
+fn egg_row(
+    v: &View,
+    art: &Art,
+    j: &Journal,
+    kind: EggKind,
+    weather: Weather,
+    r: Rect,
+) -> (String, (String, bool), Option<&'static str>, String) {
+    let locked = kind == EggKind::Secret && !j.species.iter().any(|s| s.info().secret);
+    let egg = shop::Egg { kind, gilded: false };
+    let opts = DrawOpts { solid: locked.then(|| hex(SILHOUETTE)), ..DrawOpts::default() };
+    art.draw(v, "egg", &egg.palettes(), 3.0, r.y + 6.0, 1.0, opts);
+    let waiting = j.next_egg.is_some_and(|e| e.kind.same_row(kind));
+    let right = if locked {
+        Some("???")
+    } else if waiting {
+        Some("WAITING")
+    } else {
+        None
+    };
+    if locked {
+        let why = "Hatch a secret monster first";
+        return ("???".into(), (why.into(), true), right, format!("??? - {why}"));
+    }
+    // The Plain egg is only sold gilded; the Kindred row stands for them all.
+    let ware = match kind {
+        EggKind::Plain => Ware::Egg(shop::Egg { kind, gilded: true }),
+        _ => Ware::Egg(egg),
+    };
+    let why = match kind {
+        EggKind::Kindred(_) if shop::kindred(j).is_empty() => Some("Hatch a monster first"),
+        EggKind::Kindred(_) => None,
+        _ => shop::unavailable(j, ware, weather),
+    };
+    let detail = match (why, kind) {
+        (Some(w), _) if !waiting => (w.to_string(), true),
+        (_, EggKind::Kindred(_)) => ("Pick a monster you've hatched".into(), false),
+        _ => (odds_line(j, weather, kind, VW - 26.0), false),
+    };
+    (kind.name().into(), detail, right, kind.blurb().into())
+}
+
+/// Draw a row of the UNLOCKS tab's sprite, and return the same as `egg_row`.
+fn monster_row(v: &View, art: &Art, j: &Journal, s: Species, r: Rect) -> (String, (String, bool), Option<&'static str>, String) {
+    let info = s.info();
+    let open = j.unlocked.contains(&s);
+    // Its disguise, if it has one (a Mimic's chest), until it's bought.
+    let (sprite, opts) = match &info.disguise {
+        Some(d) if !open => (d.as_str(), DrawOpts::default()),
+        _ => (info.sprite.as_str(), DrawOpts { solid: (!open).then(|| hex(SILHOUETTE)), ..DrawOpts::default() }),
+    };
+    let ps = PetSprite { sprite, species: &info.sprite, look: None, shiny: false, cane: false };
+    art.draw_pet(v, &ps, 3.0, r.y + 5.0, 1.0, opts);
+    let name = Ware::Monster(s).name();
+    let detail = if !open {
+        format!("A {} monster waits inside", s.rarity().to_lowercase())
+    } else if j.species.contains(&s) {
+        format!("It was a {}!", info.name)
+    } else {
+        "Unlocked! It can hatch now".into()
+    };
+    let blurb = if open { format!("{name}: opened") } else { format!("{name}: a new monster") };
+    (name, (detail, false), open.then_some("OWNED"), blurb)
+}
+
+/// A question before a purchase, over the shop.
+fn draw_prompt(v: &View, p: Prompt, coins: u32, mouse: (f32, f32), cursor: usize) {
+    v.rect(v.x0, 0.0, v.w(), v.h, Color::new(0.0, 0.0, 0.0, 0.5));
+    let r = PROMPT_RECT;
+    v.rect(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, hex("f2c94c"));
+    v.rect(r.x, r.y, r.w, r.h, hex("1d1d2b"));
+    let [a, b] = p.lines();
+    for (line, y, c) in [(a, r.y + 5.0, hex("f0f0f0")), (b, r.y + 13.0, hex("8a8aa0"))] {
+        text(v, &line, (r.x + (r.w - text_width(&line)) / 2.0).round(), y, c);
+    }
+    let choices = p.choices();
+    let n = choices.len();
+    for (i, (label, ware)) in choices.iter().enumerate() {
+        let br = prompt_button_rect(i, n);
+        let over = br.contains(mouse.into());
+        let focused = cursor == i;
+        let afford = ware.is_none_or(|w| coins >= w.price());
+        v.rect(br.x, br.y, br.w, br.h, if focused { hex("f2c94c") } else { hex("0d0d14") });
+        v.rect(br.x + 1.0, br.y + 1.0, br.w - 2.0, br.h - 2.0, if over { hex("4a4a66") } else { hex("33334a") });
+        let c = if afford { hex("f0f0f0") } else { hex("8a8aa0") };
+        text(v, label, (br.x + (br.w - text_width(label)) / 2.0).round(), br.y + 5.0, c);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,6 +765,11 @@ mod tests {
             assert!(24.0 + bestiary_per_page(h) as f32 * 16.0 <= foot, "bestiary at {h}");
         }
         assert_eq!((graves_per_page(200.0), achievements_per_page(200.0)), (8, 8));
+        for h in [200.0, 216.0, 374.0] {
+            let foot = footer_rect(h).y;
+            assert!(shop_row_rect(crate::shop::EggKind::ROWS.len() - 1).bottom() <= foot, "egg rows at {h}");
+            assert!(kindred_row_rect(kindred_per_page(h) - 1).bottom() <= foot, "kindred rows at {h}");
+        }
         let open = Species::all().filter(|s| !s.info().secret).count();
         assert!(bestiary_per_page(200.0) >= open, "the species that aren't secret fit without scrolling");
     }

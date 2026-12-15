@@ -4,6 +4,7 @@ use crate::art::{self, hex, text, text_centered, DrawOpts, PetSprite, View, VW};
 use crate::pet::{self, Pet, Phase, Reaction, Speed, Stage, TimeOfDay};
 use crate::games::{Game, Hand, Kind, Step as Turn, HOLES, REACH};
 use crate::scenery;
+use crate::shop::{Egg, EggKind};
 use crate::training::{Drill, Stat, Step, LIFT_ZONE, ROUNDS, RUNES};
 use crate::ui::*;
 use crate::weather::{self, Weather};
@@ -78,7 +79,8 @@ pub fn bar_color(v: f32) -> Color {
     }
 }
 
-pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f32)) {
+/// Draw the game screen. `coins` is the player's balance.
+pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, coins: u32, mouse: (f32, f32)) {
     let t = get_time() as f32;
     let art = &ui.art;
     let lay = ui.lay;
@@ -94,7 +96,11 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
     let right = |s: &str, c: Color| text(v, s, VW - 4.0 - art::text_width(s), 3.0, c);
     match pet.phase {
         Phase::Egg => {
-            text(v, "A MYSTERIOUS EGG", 4.0, 3.0, white);
+            let name = match pet.egg {
+                Egg { kind: EggKind::Plain, gilded: false } => "A MYSTERIOUS EGG".to_string(),
+                egg => format!("A {}", egg.name().to_uppercase()),
+            };
+            text(v, &name, 4.0, 3.0, white);
             right(&format!("HATCHING IN {:.0}S", pet.egg_left.max(0.0).ceil()), dim);
         }
         _ => {
@@ -152,7 +158,12 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
                 0.0
             };
             let x = cx - 24.0 + shake;
-            art.draw(v, "egg", &["common"], x, ground - 46.0, 3.0, DrawOpts::default());
+            art.draw(v, "egg", &pet.egg.palettes(), x, ground - 46.0, 3.0, DrawOpts::default());
+            if pet.egg != Egg::default() && (t * 1.3).fract() < 0.1 {
+                // A bought egg glints.
+                let (gx, gy) = (x + 12.0 + ((t * 7.0).sin() * 10.0).round(), ground - 36.0 + ((t * 5.0).cos() * 8.0).round());
+                art.draw(v, "sparkle", &["common"], gx, gy, 1.0, DrawOpts::default());
+            }
             if near {
                 art.draw(v, "crack", &["common"], x, ground - 46.0, 3.0, DrawOpts::default());
             }
@@ -338,14 +349,6 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         v.rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0, bg);
         art.draw(v, icon, &["common"], r.x + 2.0, r.y + 2.0, 2.0, DrawOpts::default());
     }
-    if !ui.audio.music_on() {
-        // Strike through the note.
-        let r = MUSIC_RECT;
-        for i in 0..7 {
-            let d = 2.0 * i as f32;
-            v.rect(r.x + 2.0 + d, r.y + 2.0 + d, 2.0, 2.0, hex("e0504a"));
-        }
-    }
 
     // Speed badge, under the icon row, unless running at Normal speed.
     if pet.speed != Speed::Normal {
@@ -362,11 +365,21 @@ pub fn draw(v: &View, ui: &Ui, pet: &Pet, scene: scenery::Scene, mouse: (f32, f3
         text(v, &label, x + 2.0, y + 3.0, col);
     }
 
-    // Weight badge, in the top right corner under the icon row.
+    // Coins, in the top right corner under the icon row. (The header has no
+    // room beside a long name.)
+    let label = coins.to_string();
+    let w = art::text_width(&label) + 11.0;
+    let (x, y) = (SETTINGS_RECT.right() - w, SETTINGS_RECT.bottom() + 2.0);
+    v.rect(x, y, w, 11.0, hex("0d0d14"));
+    v.rect(x + 1.0, y + 1.0, w - 2.0, 9.0, hex("1d1d2b"));
+    art.draw(v, "coin", &["common"], x + 2.0, y + 3.0, 1.0, DrawOpts::default());
+    text(v, &label, x + 9.0, y + 3.0, hex("f2c94c"));
+
+    // Weight badge, under the coins.
     if pet.phase == Phase::Alive && pet.chubby() {
         let label = "CHUBBY";
         let w = art::text_width(label) + 4.0;
-        let (x, y) = (SETTINGS_RECT.right() - w, SETTINGS_RECT.bottom() + 2.0);
+        let (x, y) = (SETTINGS_RECT.right() - w, SETTINGS_RECT.bottom() + 15.0);
         v.rect(x, y, w, 11.0, hex("0d0d14"));
         v.rect(x + 1.0, y + 1.0, w - 2.0, 9.0, hex("1d1d2b"));
         text(v, label, x + 2.0, y + 3.0, hex("ffa0d0"));

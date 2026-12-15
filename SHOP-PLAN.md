@@ -288,15 +288,43 @@ pub hat: Option<Hat>,
 | 3 | M | The `Scene` enum and journal migration, the PLACES tab, the three secret backgrounds and the first four shop backgrounds |
 | 4 | M | Toys and idle behaviour, the rest of the backgrounds, the new achievements |
 
-## 10. Open questions
+## 10. Decisions made in phase 1
+
+- **Kindred Eggs leave out Legendaries** as well as secrets, so the Ancient
+  Egg stays the only paid route to a Baby Dragon.
+- **Gilding is asked after picking an egg**: "Gild the Glowing Egg?" with
+  YES (price + 40), NO (price) and BACK. This prompt is also the purchase
+  confirmation for eggs. The Plain egg is only sold gilded (40).
+- **The Strange Chest has its own UNLOCKS tab**, next to EGGS. A mod sells a
+  monster with `unlock bought <price> <name>`; the name is the shop item's
+  ("Strange Chest"), and the row shows the monster's disguise sprite, if it
+  has one, until it's bought.
+- **One bought egg waits at a time.** Egg rows say "An egg is already
+  waiting" until it's laid. If the egg on screen hasn't been tapped
+  (`Pet::tapped`), a bought egg replaces it at once, without asking.
+- **A newly unlocked secret only overrides a Plain egg** (`Nest::first`). A
+  bought egg is laid after the secret's egg (`Journal::take_egg`), and if a
+  secret unlocks while a bought egg is in the nest, the bought egg keeps its
+  own odds and the secret waits for the next Plain egg.
+- **The coin balance sits under the icon row**, at the top right of the play
+  area, rather than in the header: there's no room in the header beside a
+  long name such as "TRUFFLE THE QUICKSILVER SLIME" and the energy meter.
+  CHUBBY moved down a row to make room.
+- **The shop's key is K.** The music icon's place went to the shop, and music
+  is still in Settings and on the V key. (The `M` key was never mute: it's
+  Meds.)
+- **Happy-pet coins** need every need above half (Food only for monsters that
+  eat), no sickness and an awake pet, and never accrue during catch-up.
+  Drills pay 2 for winning at least half their rounds, else 1.
+- Lifetime coins earned and spent are counted (`Counts::earned`, `spent`)
+  but not shown yet: the Stats screen line comes with phase 4.
+
+## 11. Open questions
 
 - **Prices.** The numbers above are first guesses. Play a few days on Normal
   speed and check how long the 150-coin items take to earn.
 - **Paid eggs and secrets.** This plan keeps secrets out of Speckled,
   Glowing and Ancient eggs so the Secret Egg is the only paid route. The
   alternative is to let them in at their rarity weight.
-- **Kindred price for the Baby Dragon.** 200 coins for a certain Legendary
-  may be too cheap compared with the Ancient Egg. Raise it, or keep the
-  Dragon out of Kindred eggs.
 - **Android.** Nothing here is desktop-only, but the shop screen needs
   checking on a tall phone layout.

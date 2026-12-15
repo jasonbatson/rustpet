@@ -12,6 +12,7 @@ use crate::achievements::{Achievement, Counts};
 use crate::audio::Volume;
 use std::collections::BTreeMap;
 use crate::scenery::Scene;
+use crate::shop::{Egg, EggKind, Item};
 use crate::species::{self, Nest, Tally, Unlock};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -107,6 +108,14 @@ pub struct Journal {
     pub volume: Volume,
     /// Desktop notifications turned off in Settings (they're on by default).
     pub notifications_off: bool,
+    /// Coins to spend in the shop.
+    pub coins: u32,
+    /// What has been bought from the shop, other than eggs.
+    #[serde(deserialize_with = "known")]
+    pub owned: BTreeSet<Item>,
+    /// An egg bought from the shop, waiting to be laid. See `take_egg`.
+    #[serde(deserialize_with = "crate::shop::or_default")]
+    pub next_egg: Option<Egg>,
 }
 
 /// Whether a deserialization error is only about a species that isn't loaded.
@@ -187,9 +196,9 @@ impl Journal {
             + self.masteries.iter().filter(|(s, _)| s.info().masters.is_some()).count()
     }
 
-    /// Whether the journal meets `u`. A weather unlock is never met here: it
-    /// is checked as each egg hatches.
-    fn meets(&self, u: &Unlock) -> bool {
+    /// Whether the journal meets `u`, the unlock of `s`. A weather unlock is
+    /// never met here: it is checked as each egg hatches.
+    fn meets(&self, s: Species, u: &Unlock) -> bool {
         match u {
             Unlock::Graves(n) => self.graves.len() >= *n,
             Unlock::Species(n) => self.species.len() >= *n,
@@ -210,6 +219,7 @@ impl Journal {
             Unlock::Mastery(id, stat) => self.masteries.iter().any(|(s, st)| s.info().id == *id && st == stat),
             Unlock::NightHatch => self.night_hatch,
             Unlock::Weather(_) => false,
+            Unlock::Bought { .. } => self.owned.contains(&Item::Monster(s)),
         }
     }
 
@@ -218,7 +228,7 @@ impl Journal {
     pub fn unlock(&mut self) -> Vec<Species> {
         let fresh: Vec<Species> = Species::all()
             .filter(|s| !self.unlocked.contains(s))
-            .filter(|s| s.info().unlock.as_ref().is_some_and(|u| self.meets(u)))
+            .filter(|&s| s.info().unlock.as_ref().is_some_and(|u| self.meets(s, u)))
             .collect();
         self.unlocked.extend(&fresh);
         fresh
@@ -237,6 +247,28 @@ impl Journal {
         Nest {
             open: self.unlocked.clone(),
             new: Species::all().filter(|s| s.info().secret && !self.species.contains(s)).collect(),
+        }
+    }
+
+    /// Add coins the player has earned.
+    pub fn earn(&mut self, n: u32) {
+        self.coins += n;
+        self.counts.earned += n;
+    }
+
+    /// Whether a secret monster has unlocked but not hatched yet, so the next
+    /// Plain egg is certain to hold it.
+    fn secret_waiting(&self) -> bool {
+        self.nest().new.iter().any(|s| self.unlocked.contains(s))
+    }
+
+    /// The egg to lay next: the one bought from the shop, if any, or a Plain
+    /// egg. While a newly unlocked secret waits for its (Plain) egg, a bought
+    /// egg waits for the one after, so it's never wasted.
+    pub fn take_egg(&mut self) -> Egg {
+        match self.next_egg {
+            Some(e) if e.kind != EggKind::Plain && self.secret_waiting() => Egg::default(),
+            _ => self.next_egg.take().unwrap_or_default(),
         }
     }
 
@@ -388,9 +420,7 @@ mod tests {
         j.observe(&owl);
         assert_eq!(unlocked(&mut j), [named("Myconid")]);
 
-        for a in Achievement::ALL.into_iter().take(8) {
-            j.achievements.insert(a, 0);
-        }
+        j.owned.insert(Item::Monster(named("Mimic")));
         assert_eq!(unlocked(&mut j), [named("Mimic")]);
 
         // Only a Kobold's magic mastery (a Wyrmcaller) calls the dragon.
@@ -435,6 +465,30 @@ mod tests {
         new.species.insert(named("Troll"));
         new.migrate();
         assert!(new.unlocked.is_empty());
+    }
+
+    #[test]
+    fn old_journals_have_no_coins_or_purchases() {
+        let j: Journal = serde_json::from_str(r#"{"version": 2, "species": ["Goblin"]}"#).unwrap();
+        assert_eq!((j.coins, j.counts.earned, j.counts.spent), (0, 0, 0));
+        assert!(j.owned.is_empty() && j.next_egg.is_none());
+
+        // Purchases naming a species from a removed mod are forgotten.
+        let json = r#"{"owned": [{"Monster": "Wyvern"}, {"Monster": "Mimic"}],
+                       "next_egg": {"kind": {"Kindred": "Wyvern"}, "gilded": false}, "coins": 7}"#;
+        let j: Journal = serde_json::from_str(json).unwrap();
+        assert_eq!(j.owned, BTreeSet::from([Item::Monster(Species::named("Mimic"))]));
+        assert_eq!((j.next_egg, j.coins), (None, 7));
+    }
+
+    #[test]
+    fn coins_and_eggs_round_trip() {
+        let mut j = Journal::default();
+        j.earn(12);
+        j.next_egg = Some(Egg { kind: EggKind::Kindred(Species::named("Orc")), gilded: true });
+        let back: Journal = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        assert_eq!((back.coins, back.counts.earned), (12, 12));
+        assert_eq!(back.next_egg, j.next_egg);
     }
 
     #[test]

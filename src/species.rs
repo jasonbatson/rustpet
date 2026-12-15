@@ -6,6 +6,7 @@
 
 use crate::art::Art;
 use crate::pet::Form;
+use crate::shop::{Egg, EggKind};
 use crate::training::Stat;
 use crate::weather::Weather;
 use macroquad::rand::gen_range;
@@ -54,6 +55,8 @@ pub enum Unlock {
     NightHatch,
     /// Only hatches in this weather.
     Weather(Weather),
+    /// Sold in the shop, as an item with this name and price.
+    Bought { price: u32, name: String },
 }
 
 impl Unlock {
@@ -92,6 +95,7 @@ impl Unlock {
                     Weather::Snow => "in the snow",
                 }
             ),
+            Unlock::Bought { .. } => "sold in the shop".into(),
         }
     }
 
@@ -131,6 +135,11 @@ impl Unlock {
                 };
                 Ok(Unlock::Weather(w))
             }
+            ["bought", n, name @ ..] => {
+                let price = count(n)?;
+                let name = if name.is_empty() { "Mystery Egg".to_string() } else { name.join(" ") };
+                Ok(Unlock::Bought { price, name })
+            }
             _ => Err("unknown condition; see the top of species.txt".into()),
         }
     }
@@ -168,13 +177,62 @@ impl Nest {
         }
     }
 
-    /// The species for an egg hatching in `weather`.
-    pub fn pick(&self, weather: Weather) -> Species {
-        if let Some(&s) = self.new.iter().find(|&&s| self.can_hatch(s, weather)) {
+    /// The species an egg of `kind` is certain to hatch into in `weather`,
+    /// if any: a secret that has unlocked but never hatched. Only a Plain egg
+    /// does this; a bought egg keeps to its own odds, and the secret waits.
+    pub fn first(&self, weather: Weather, kind: EggKind) -> Option<Species> {
+        if kind != EggKind::Plain {
+            return None;
+        }
+        self.new.iter().copied().find(|&s| self.can_hatch(s, weather))
+    }
+
+    /// What an egg of `kind` can hatch into in `weather`, each with its
+    /// weight scaled by the egg (in tenths, so it stays a whole number).
+    /// Paid eggs leave secrets out; the Secret Egg hatches only secrets that
+    /// have hatched before, whatever the weather; a Kindred Egg only its own.
+    pub fn pool(&self, weather: Weather, kind: EggKind) -> Vec<(Species, u32)> {
+        Species::all()
+            .filter(|&s| match kind {
+                EggKind::Plain => self.can_hatch(s, weather),
+                EggKind::Kindred(k) => s == k,
+                EggKind::Secret => s.info().secret && !self.new.contains(&s),
+                _ => !s.info().secret && self.can_hatch(s, weather),
+            })
+            .map(|s| {
+                let w = s.info().weight;
+                // An egg for one species (or a few) still hatches them if a
+                // mod gave them no weight.
+                let w = if matches!(kind, EggKind::Kindred(_) | EggKind::Secret) { w.max(1) } else { w };
+                (s, w * kind.factor(s))
+            })
+            .filter(|(_, w)| *w > 0)
+            .collect()
+    }
+
+    /// The species for `egg`, hatching in `weather`.
+    pub fn pick(&self, weather: Weather, egg: Egg) -> Species {
+        if let Some(s) = self.first(weather, egg.kind) {
             return s;
         }
-        Species::random_where(|s| self.can_hatch(s, weather))
+        pick_weighted(&self.pool(weather, egg.kind)).unwrap_or_else(|| Species::random_where(|s| self.can_hatch(s, weather)))
     }
+}
+
+/// One of `pool`, picked by weight; None if there's nothing to pick.
+fn pick_weighted(pool: &[(Species, u32)]) -> Option<Species> {
+    let total: u32 = pool.iter().map(|(_, w)| w).sum();
+    if total == 0 {
+        return None;
+    }
+    let mut roll = gen_range(0, total);
+    for &(s, w) in pool {
+        if roll < w {
+            return Some(s);
+        }
+        roll -= w;
+    }
+    None
 }
 
 /// The background a species unlocks.
@@ -458,6 +516,9 @@ pub fn install(art: &Art) {
 pub struct Species(u16);
 
 impl Species {
+    /// The first species in the list, which always exists.
+    pub const FIRST: Species = Species(0);
+
     /// Every species, in bestiary order.
     pub fn all() -> impl Iterator<Item = Species> + Clone {
         (0..registry().len()).map(|i| Species(i as u16))
@@ -497,17 +558,8 @@ impl Species {
 
     /// A species picked by weight from those `ok` allows.
     pub fn random_where(ok: impl Fn(Species) -> bool) -> Species {
-        let pool: Vec<Species> = Species::all().filter(|&s| ok(s)).collect();
-        let total: u32 = pool.iter().map(|s| s.info().weight).sum();
-        let mut roll = gen_range(0, total.max(1));
-        for s in pool {
-            let w = s.info().weight;
-            if roll < w {
-                return s;
-            }
-            roll -= w;
-        }
-        Species::default()
+        let pool: Vec<(Species, u32)> = Species::all().filter(|&s| ok(s)).map(|s| (s, s.info().weight)).collect();
+        pick_weighted(&pool).unwrap_or_default()
     }
 }
 
@@ -605,6 +657,8 @@ mod tests {
         assert_eq!(unlock("cured 10"), Unlock::Tally(Tally::Cured, 10));
         assert_eq!(unlock("form playful"), Unlock::Form(Form::Playful));
         assert_eq!(unlock("hatch night"), Unlock::NightHatch);
+        assert_eq!(unlock("bought 150 Strange Chest"), Unlock::Bought { price: 150, name: "Strange Chest".into() });
+        assert_eq!(unlock("bought 80"), Unlock::Bought { price: 80, name: "Mystery Egg".into() });
         assert!(!parse(&format!("{WYVERN}unlock forms 3\n")).unwrap()[0].secret);
         assert!(parse(&format!("{WYVERN}flags secret\n")).unwrap()[0].secret);
 
@@ -618,7 +672,7 @@ mod tests {
                 "raise a neglected adult",
                 "hatch an egg at night",
                 "cure 10 sicknesses",
-                "earn 8 achievements",
+                "sold in the shop",
                 "raise a Wyrmcaller",
                 "bury 5 monsters",
                 "reach 15 forms",
@@ -644,17 +698,17 @@ mod tests {
         let (wraith, golem, storm) = (Species::named("Wraith"), Species::named("Golem"), Species::named("Storm"));
         let fresh = Nest { open: BTreeSet::new(), new: vec![wraith, golem, storm] };
         for _ in 0..500 {
-            assert!(fresh.pick(Weather::Clear).info().unlock.is_none(), "only the starters hatch");
+            assert!(fresh.pick(Weather::Clear, Egg::default()).info().unlock.is_none(), "only the starters hatch");
         }
         // The first storm hatch is certain to be a Storm Elemental.
-        assert_eq!(fresh.pick(Weather::Storm), storm);
+        assert_eq!(fresh.pick(Weather::Storm, Egg::default()), storm);
         // An earned unlock that hasn't hatched yet comes next, in any weather.
         let earned = Nest { open: BTreeSet::from([golem]), new: vec![wraith, golem, storm] };
-        assert_eq!(earned.pick(Weather::Clear), golem);
+        assert_eq!(earned.pick(Weather::Clear, Egg::default()), golem);
         // Once hatched it joins the pool by weight; still-locked ones stay out.
         let later = Nest { open: BTreeSet::from([golem]), new: vec![wraith] };
         for _ in 0..500 {
-            let s = later.pick(Weather::Rain);
+            let s = later.pick(Weather::Rain, Egg::default());
             assert!(s != wraith && s != storm);
         }
         assert!(later.can_hatch(golem, Weather::Clear) && later.can_hatch(storm, Weather::Storm));
@@ -713,6 +767,8 @@ mod tests {
         assert!(bad(&format!("{WYVERN}unlock form good")).contains("unknown form 'good'"));
         assert!(bad(&format!("{WYVERN}unlock mastery Kobold charm")).contains("unknown stat 'charm'"));
         assert!(bad(&format!("{WYVERN}unlock hatch noon")).contains("unknown condition"));
+        assert!(bad(&format!("{WYVERN}unlock bought")).contains("unknown condition"));
+        assert!(bad(&format!("{WYVERN}unlock bought lots")).contains("expected a whole number"));
         assert!(bad(&format!("{WYVERN}\n{WYVERN}")).contains("defined twice"));
     }
 }

@@ -4,6 +4,7 @@
 use macroquad::rand::gen_range;
 use serde::{Deserialize, Serialize};
 pub use crate::species::{Nest, Species, SpeciesInfo};
+use crate::shop::{self, Egg, GILDED_SHINY_ODDS, HAPPY_COIN_SECS};
 use crate::training::{Stat, Stats, MASTERY};
 use crate::weather::{Season, Weather};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -254,6 +255,9 @@ pub enum Event {
     FellAsleep,
     WokeUp,
     Died,
+    /// A happy, awake pet earned a coin. Never sent while catching up on
+    /// time away: coins come from playing, not from leaving the game closed.
+    Coin,
 }
 
 /// Result of a care action, for the UI to animate.
@@ -281,6 +285,12 @@ pub struct Pet {
     pub phase: Phase,
     pub species: Species,
     pub name: String,
+    /// The kind of egg it hatched from (or will).
+    #[serde(deserialize_with = "shop::or_default")]
+    pub egg: Egg,
+    /// Whether the egg has been tapped, after which a bought egg no longer
+    /// takes its place.
+    pub tapped: bool,
     pub egg_left: f32,
     /// Real time alive, in seconds.
     pub age: f64,
@@ -344,6 +354,8 @@ pub struct Pet {
     /// Game-time seconds since the last care mistake (sickness or a need
     /// running dry). Used by achievements.
     pub clean_streak: f64,
+    /// Game-time seconds spent happy and awake toward the next coin.
+    pub coin_t: f32,
     /// Why the pet died, once it has.
     pub death: Option<DeathCause>,
     /// Unix time of the last save.
@@ -470,6 +482,8 @@ impl Pet {
             phase: Phase::Egg,
             species: Species::default(),
             name: String::new(),
+            egg: Egg::default(),
+            tapped: false,
             egg_left: EGG_TIME,
             age: 0.0,
             growth: 0.0,
@@ -502,6 +516,7 @@ impl Pet {
             nest: Nest::default(),
             offline: false,
             clean_streak: 0.0,
+            coin_t: 0.0,
             death: None,
             saved_at: now_secs(),
         }
@@ -563,18 +578,20 @@ impl Pet {
     pub fn tap_egg(&mut self) {
         if self.phase == Phase::Egg {
             self.egg_left -= 1.0;
+            self.tapped = true;
         }
     }
 
     fn hatch(&mut self) {
-        self.species = self.nest.pick(self.weather);
+        self.species = self.nest.pick(self.weather, self.egg);
         self.night_hatch = self.night;
         let names = &self.info().names;
         self.name = names[gen_range(0, names.len())].clone();
         self.phase = Phase::Alive;
         self.age = 0.0;
         self.growth = 0.0;
-        self.shiny = gen_range(0, SHINY_ODDS) == 0;
+        let odds = if self.egg.gilded { GILDED_SHINY_ODDS } else { SHINY_ODDS };
+        self.shiny = gen_range(0, odds) == 0;
         self.personality = Some(Trait::random());
         if !self.info().eats {
             self.hunger = 100.0;
@@ -771,6 +788,15 @@ impl Pet {
             events.push(Event::WokeUp);
         }
 
+        // A coin now and then for a pet that's awake and well looked after.
+        if self.happy_for_coins() {
+            self.coin_t += dt;
+            if self.coin_t >= HAPPY_COIN_SECS {
+                self.coin_t -= HAPPY_COIN_SECS;
+                events.push(Event::Coin);
+            }
+        }
+
         if self.sick || (sp.eats && self.hunger <= 0.0) || self.hygiene <= 0.0 || self.happy <= 0.0 {
             self.clean_streak = 0.0;
         } else {
@@ -803,6 +829,17 @@ impl Pet {
             self.asleep = false;
             events.push(Event::Died);
         }
+    }
+
+    /// Whether the pet is earning coins: awake, well, and every need above
+    /// half, while the game is open.
+    fn happy_for_coins(&self) -> bool {
+        let fed = !self.info().eats || self.hunger > 50.0;
+        !self.offline
+            && !self.asleep
+            && !self.sick
+            && fed
+            && [self.happy, self.energy, self.hygiene, self.health].iter().all(|&v| v > 50.0)
     }
 
     fn can_prank(&self) -> bool {
@@ -974,6 +1011,42 @@ mod tests {
         p.personality = None;
         p.hunger = 70.0;
         p
+    }
+
+    #[test]
+    fn happy_pets_earn_coins_but_not_while_away() {
+        // Kept happy and awake for a few minutes at a time.
+        let run = |offline: bool| {
+            let mut p = as_species(Species::named("Goblin"));
+            p.offline = offline;
+            let mut coins = 0;
+            for _ in 0..(HAPPY_COIN_SECS as u32 * 3) {
+                (p.hunger, p.happy, p.energy, p.hygiene, p.health) = (90.0, 90.0, 90.0, 90.0, 90.0);
+                let mut ev = Vec::new();
+                p.tick(1.0, &mut ev);
+                coins += ev.iter().filter(|e| **e == Event::Coin).count();
+            }
+            coins
+        };
+        assert_eq!(run(false), 3);
+        assert_eq!(run(true), 0, "no coins for time away");
+
+        // Nothing for a pet in need.
+        let mut p = as_species(Species::named("Goblin"));
+        let mut ev = Vec::new();
+        for _ in 0..(HAPPY_COIN_SECS as u32 * 2) {
+            p.hunger = 40.0;
+            p.tick(1.0, &mut ev);
+        }
+        assert!(!ev.contains(&Event::Coin));
+    }
+
+    #[test]
+    fn tapping_marks_the_egg() {
+        let mut p = Pet::new_egg();
+        assert!(!p.tapped);
+        p.tap_egg();
+        assert!(p.tapped);
     }
 
     /// Run for `secs` seconds, doing basic care every 5 minutes.

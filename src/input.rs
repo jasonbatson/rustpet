@@ -11,6 +11,7 @@ use crate::journal::Journal;
 use crate::pet::{Food, Pet, Phase, Reaction, Species};
 use crate::scenery;
 use crate::screens;
+use crate::shop::{self, Egg, EggKind, Prompt, Ware};
 use crate::training::{Stat, RUNES};
 use crate::ui::*;
 use macroquad::prelude::*;
@@ -69,7 +70,11 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
         ui.menu = None;
         ui.audio.play(Sfx::Click);
     } else if back {
-        ui.screen = Screen::Game;
+        if shop_back(ui) {
+            ui.audio.play(Sfx::Click);
+        } else {
+            ui.screen = Screen::Game;
+        }
     } else {
         shortcuts(ui);
     }
@@ -77,13 +82,13 @@ pub fn handle(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f3
         if ui.screen == Screen::Game {
             game(ui, pet, journal, mouse, clicked, nav);
         } else {
-            page(ui, journal, mouse, clicked, nav);
+            page(ui, pet, journal, mouse, clicked, nav);
         }
     }
 
     if ui.screen != screen_before {
         ui.audio.play(Sfx::Click);
-        opened(ui);
+        opened(ui, journal);
     }
 
     // Game speed and sound.
@@ -110,6 +115,7 @@ fn shortcuts(ui: &mut Ui) {
         (KeyCode::A, Screen::Achievements),
         (KeyCode::O, Screen::Settings),
         (KeyCode::S, Screen::Scenery),
+        (KeyCode::K, Screen::Shop),
     ];
     if let Some((_, screen)) = keys.iter().find(|(k, _)| is_key_pressed(*k)) {
         toggle(ui, *screen);
@@ -117,20 +123,21 @@ fn shortcuts(ui: &mut Ui) {
 }
 
 /// Reset the per-screen state after switching screens.
-fn opened(ui: &mut Ui) {
+fn opened(ui: &mut Ui, journal: &Journal) {
     // Leaving the game abandons a drill or game.
     ui.drill = None;
     ui.game = None;
+    ui.shop = ShopState::default();
     // Journal screens start with the cursor on the back button, so Select
     // closes them straight away.
-    ui.page_cursor = page_items(ui.screen);
+    ui.page_cursor = page_items(ui, journal);
     match ui.screen {
         Screen::Bestiary => ui.book_glow = 0.0,
         Screen::Achievements => ui.trophy_glow = 0.0,
         Screen::Scenery => ui.scene_glow = 0.0,
         _ => {}
     }
-    if matches!(ui.screen, Screen::Bestiary | Screen::Graveyard | Screen::Achievements) {
+    if matches!(ui.screen, Screen::Bestiary | Screen::Graveyard | Screen::Achievements | Screen::Shop) {
         ui.scroll = 0;
     }
 }
@@ -206,9 +213,11 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
     }
 
     match target {
-        Some(Target::Icon(i)) => icon(ui, journal, i),
+        Some(Target::Icon(i)) => icon(ui, i),
         Some(Target::Care(_) | Target::Pet) if pet.phase == Phase::Dead => {
             *pet = Pet::new_egg();
+            pet.egg = journal.take_egg();
+            journal.save();
             ui.anim = None;
             ui.particles.clear();
             ui.say("A new egg! Tap it to warm it.");
@@ -222,19 +231,13 @@ fn game(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), cl
 }
 
 /// One of the icons along the top of the play area, by index into `ICONS`.
-fn icon(ui: &mut Ui, journal: &mut Journal, i: usize) {
+fn icon(ui: &mut Ui, i: usize) {
     match i {
         0 => toggle(ui, Screen::Bestiary),
         1 => toggle(ui, Screen::Graveyard),
         2 => toggle(ui, Screen::Scenery),
         3 => toggle(ui, Screen::Stats),
-        4 => {
-            journal.volume = journal.volume.toggle_music();
-            journal.save();
-            ui.audio.set_volume(journal.volume);
-            ui.say(if journal.volume.music() { "Music on" } else { "Music off" });
-            ui.audio.play(Sfx::Click);
-        }
+        4 => toggle(ui, Screen::Shop),
         5 => toggle(ui, Screen::Achievements),
         _ => toggle(ui, Screen::Settings),
     }
@@ -447,18 +450,25 @@ fn touch_pet(ui: &mut Ui, pet: &mut Pet) {
 /// How many things the cursor can select on a journal screen, not counting
 /// the back button, which comes after them. Scrolling screens use Up/Down to
 /// scroll instead, so have none.
-pub fn page_items(screen: Screen) -> usize {
-    match screen {
+pub fn page_items(ui: &Ui, journal: &Journal) -> usize {
+    match ui.screen {
         Screen::Bestiary => Species::count(),
         Screen::Scenery => scenery::all().count(),
         Screen::Settings => screens::SETTING_ROWS,
+        Screen::Shop if ui.shop.kindred => shop::kindred(journal).len(),
+        Screen::Shop if ui.shop.unlocks => shop::monsters().len(),
+        Screen::Shop => EggKind::ROWS.len(),
         _ => 0,
     }
 }
 
 /// How far a scrolling screen can scroll, or None if it doesn't scroll.
-fn max_scroll(screen: Screen, journal: &Journal, lay: &Layout) -> Option<usize> {
-    match screen {
+fn max_scroll(ui: &Ui, journal: &Journal) -> Option<usize> {
+    let lay = &ui.lay;
+    match ui.screen {
+        Screen::Shop if ui.shop.kindred => {
+            Some(shop::kindred(journal).len().saturating_sub(screens::kindred_per_page(lay.h)))
+        }
         Screen::Bestiary => Some(Species::count().saturating_sub(screens::bestiary_per_page(lay.h))),
         Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::graves_per_page(lay.h))),
         Screen::Achievements => {
@@ -468,11 +478,15 @@ fn max_scroll(screen: Screen, journal: &Journal, lay: &Layout) -> Option<usize> 
     }
 }
 
-/// A journal screen: the bestiary, graveyard, backgrounds, stats, settings
-/// or achievements.
-fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, nav: Nav) {
+/// A journal screen: the bestiary, graveyard, backgrounds, stats, settings,
+/// achievements or shop.
+fn page(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, mouse: (f32, f32), clicked: bool, nav: Nav) {
     let m: Vec2 = mouse.into();
-    let items = page_items(ui.screen);
+    if ui.screen == Screen::Shop && ui.shop.prompt.is_some() {
+        prompt(ui, pet, journal, m, clicked, nav);
+        return;
+    }
+    let items = page_items(ui, journal);
     let back = items;
     let (footer, up, down) = (screens::footer_rect(ui.lay.h), screens::scroll_up(ui.lay.h), screens::scroll_down(ui.lay.h));
 
@@ -486,7 +500,7 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
             ui.page_cursor = (ui.page_cursor + items) % (items + 1);
         }
     }
-    if let Some(max) = max_scroll(ui.screen, journal, &ui.lay) {
+    if let Some(max) = max_scroll(ui, journal) {
         // A bigger window shows more per page.
         ui.scroll = ui.scroll.min(max);
         let wheel = mouse_wheel().1;
@@ -498,8 +512,12 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
         if (keys && nav.up) || wheel > 0.0 || (clicked && arrows && up.contains(m)) {
             ui.scroll = ui.scroll.saturating_sub(1);
         }
-        if ui.screen == Screen::Bestiary && (nav.up || nav.down) && ui.page_cursor < items {
-            ui.scroll = follow(ui.scroll, ui.page_cursor, screens::bestiary_per_page(ui.lay.h));
+        let per_page = match ui.screen {
+            Screen::Shop => screens::kindred_per_page(ui.lay.h),
+            _ => screens::bestiary_per_page(ui.lay.h),
+        };
+        if items > 0 && (nav.up || nav.down) && ui.page_cursor < items {
+            ui.scroll = follow(ui.scroll, ui.page_cursor, per_page);
         }
         if clicked && arrows && (up.contains(m) || down.contains(m)) {
             return;
@@ -507,7 +525,11 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
     }
 
     if clicked && footer.contains(m) {
-        ui.screen = Screen::Game;
+        if shop_back(ui) {
+            ui.audio.play(Sfx::Click);
+        } else {
+            ui.screen = Screen::Game;
+        }
         return;
     }
 
@@ -535,6 +557,41 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
                 return;
             }
         }
+        Screen::Shop => {
+            if !ui.shop.kindred {
+                let tab = (nav.left || nav.right)
+                    .then_some(!ui.shop.unlocks)
+                    .or_else(|| [false, true].into_iter().find(|t| clicked && screens::shop_tab_rect(*t).contains(m)));
+                if let Some(tab) = tab {
+                    if tab != ui.shop.unlocks {
+                        ui.shop.unlocks = tab;
+                        ui.page_cursor = page_items(ui, journal);
+                        ui.audio.play(Sfx::Click);
+                    }
+                    return;
+                }
+            }
+            let tapped = if ui.shop.kindred {
+                (0..screens::kindred_per_page(ui.lay.h))
+                    .find(|row| screens::kindred_row_rect(*row).contains(m))
+                    .map(|row| row + ui.scroll)
+            } else {
+                (0..items).find(|i| screens::shop_row_rect(*i).contains(m))
+            };
+            let pick = match tapped.filter(|i| *i < items) {
+                Some(i) if clicked => Some(i),
+                _ if nav.select && ui.page_cursor < items => Some(ui.page_cursor),
+                _ => None,
+            };
+            if let Some(i) = pick {
+                ui.page_cursor = i;
+                choose_ware(ui, pet, journal, i);
+                return;
+            }
+            if clicked {
+                return;
+            }
+        }
         Screen::Scenery => {
             let tapped = (0..items).find(|i| screens::scene_rect(*i).contains(m));
             if let (true, Some(i)) = (clicked, tapped) {
@@ -548,11 +605,162 @@ fn page(ui: &mut Ui, journal: &mut Journal, mouse: (f32, f32), clicked: bool, na
         _ => {}
     }
 
-    // Select on the back button closes the screen. Screens with nothing else
-    // to select only have the back button.
-    if nav.select && (ui.page_cursor == back || ui.screen != Screen::Bestiary) {
-        ui.screen = Screen::Game;
+    // Select on the back button closes the screen (or backs out of picking a
+    // Kindred Egg). Screens with nothing else to select only have the back
+    // button.
+    if nav.select && (ui.page_cursor == back || !matches!(ui.screen, Screen::Bestiary | Screen::Shop)) {
+        if shop_back(ui) {
+            ui.audio.play(Sfx::Click);
+        } else {
+            ui.screen = Screen::Game;
+        }
     }
+}
+
+/// The row of the EGGS tab that opens the Kindred Egg's list.
+const KINDRED_ROW: usize = 4;
+
+/// Back out of a prompt or the Kindred Egg's list, if the shop is showing
+/// one. Returns whether it did.
+fn shop_back(ui: &mut Ui) -> bool {
+    if ui.screen != Screen::Shop {
+        return false;
+    }
+    if ui.shop.prompt.take().is_some() {
+        return true;
+    }
+    if ui.shop.kindred {
+        ui.shop.kindred = false;
+        ui.page_cursor = KINDRED_ROW;
+        ui.scroll = 0;
+        return true;
+    }
+    false
+}
+
+/// Say why not, with the refusal sound.
+fn refuse(ui: &mut Ui, why: &str) {
+    ui.say(why);
+    ui.audio.play(Sfx::Refuse);
+}
+
+/// The `i`th row of the shop's current list was chosen.
+fn choose_ware(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
+    let weather = pet.weather;
+    if ui.shop.kindred {
+        if let Some(&s) = shop::kindred(journal).get(i) {
+            offer_egg(ui, journal, weather, EggKind::Kindred(s));
+        }
+    } else if ui.shop.unlocks {
+        let Some(&s) = shop::monsters().get(i) else { return };
+        let ware = Ware::Monster(s);
+        if let Some(why) = shop::unavailable(journal, ware, weather) {
+            refuse(ui, why);
+        } else if journal.coins < ware.price() {
+            refuse(ui, "Not enough coins!");
+        } else if ware.price() > shop::CONFIRM_OVER {
+            open_prompt(ui, Prompt::Confirm(ware));
+        } else {
+            purchase(ui, pet, journal, ware);
+        }
+    } else {
+        match EggKind::ROWS[i] {
+            EggKind::Kindred(_) if shop::kindred(journal).is_empty() => refuse(ui, "Hatch a monster first"),
+            EggKind::Kindred(_) if journal.next_egg.is_some() => refuse(ui, "An egg is already waiting"),
+            EggKind::Kindred(_) => {
+                ui.shop.kindred = true;
+                ui.page_cursor = 0;
+                ui.scroll = 0;
+                ui.audio.play(Sfx::Click);
+            }
+            kind => offer_egg(ui, journal, weather, kind),
+        }
+    }
+}
+
+/// Ask whether to gild an egg of `kind`, if one can be bought at all.
+fn offer_egg(ui: &mut Ui, journal: &Journal, weather: crate::weather::Weather, kind: EggKind) {
+    // The cheapest way to buy it: a Plain egg is only sold gilded.
+    let cheapest = Egg { kind, gilded: kind == EggKind::Plain };
+    if let Some(why) = shop::unavailable(journal, Ware::Egg(cheapest), weather) {
+        refuse(ui, why);
+    } else if journal.coins < cheapest.price() {
+        refuse(ui, "Not enough coins!");
+    } else {
+        open_prompt(ui, Prompt::Gild(kind));
+    }
+}
+
+fn open_prompt(ui: &mut Ui, p: Prompt) {
+    ui.shop.prompt = Some(p);
+    ui.shop.prompt_cursor = 0;
+    ui.audio.play(Sfx::Click);
+}
+
+/// Input while the shop asks a question: a tap on a button, or the cursor
+/// and Select. A tap outside the box backs out.
+fn prompt(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, m: Vec2, clicked: bool, nav: Nav) {
+    let Some(p) = ui.shop.prompt else { return };
+    let choices = p.choices();
+    let n = choices.len();
+    let cur = &mut ui.shop.prompt_cursor;
+    if nav.right || nav.down {
+        *cur = (*cur + 1) % n;
+    }
+    if nav.left || nav.up {
+        *cur = (*cur + n - 1) % n;
+    }
+    let pick = if clicked {
+        let button = (0..n).find(|i| screens::prompt_button_rect(*i, n).contains(m));
+        match button {
+            Some(i) => Some(choices[i].1),
+            None if !screens::PROMPT_RECT.contains(m) => Some(None),
+            None => None,
+        }
+    } else if nav.select {
+        Some(choices[*cur % n].1)
+    } else {
+        None
+    };
+    match pick {
+        Some(Some(ware)) => purchase(ui, pet, journal, ware),
+        Some(None) => {
+            ui.shop.prompt = None;
+            ui.audio.play(Sfx::Click);
+        }
+        None => {}
+    }
+}
+
+/// Buy `ware`. A bought egg takes the place of an egg on screen that nobody
+/// has tapped yet; otherwise it waits for the next egg.
+fn purchase(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, ware: Ware) {
+    if let Err(why) = shop::buy(journal, ware, pet.weather) {
+        refuse(ui, why);
+        return;
+    }
+    ui.shop.prompt = None;
+    if ui.shop.kindred {
+        ui.shop.kindred = false;
+        ui.page_cursor = KINDRED_ROW;
+        ui.scroll = 0;
+    }
+    ui.audio.play(Sfx::Coin);
+    let name = ware.name();
+    if let Ware::Egg(_) = ware {
+        if pet.phase == Phase::Egg && !pet.tapped && pet.egg == Egg::default() {
+            pet.egg = journal.take_egg();
+        }
+        if journal.next_egg.is_none() {
+            pet.save();
+            ui.say(format!("In the nest: {name}!"));
+        } else {
+            ui.say(format!("Next egg: {name}"));
+        }
+    } else {
+        ui.say(format!("Bought the {name}!"));
+    }
+    journal.save();
 }
 
 /// The scroll position that keeps row `row` on a page of `per_page` rows,
