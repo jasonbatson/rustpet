@@ -250,6 +250,27 @@ impl Journal {
         }
     }
 
+    /// Whether `s` may be shown anywhere. A secret monster stays hidden (no
+    /// bestiary row, background or shop item) until it unlocks or hatches.
+    pub fn reveals(&self, s: Species) -> bool {
+        !s.info().secret || self.unlocked.contains(&s) || self.species.contains(&s)
+    }
+
+    /// Whether any secret monster has been revealed.
+    pub fn knows_secrets(&self) -> bool {
+        Species::all().any(|s| s.info().secret && self.reveals(s))
+    }
+
+    /// The species the bestiary lists, in order.
+    pub fn bestiary(&self) -> Vec<Species> {
+        Species::all().filter(|&s| self.reveals(s)).collect()
+    }
+
+    /// The backgrounds the picker shows, in order.
+    pub fn scenes(&self) -> Vec<Scene> {
+        crate::scenery::all().filter(|sc| sc.is_none_or(|s| self.reveals(s))).collect()
+    }
+
     /// Add coins the player has earned.
     pub fn earn(&mut self, n: u32) {
         self.coins += n;
@@ -435,6 +456,25 @@ mod tests {
         assert_eq!(unlocked(&mut j), [named("Dragon")]);
         assert_eq!(j.unlock_hint(named("Dragon")), "Unlocked! Can hatch now");
         assert!(j.nest().new.is_empty() || j.nest().new.iter().all(|s| s.info().secret));
+    }
+
+    #[test]
+    fn secrets_stay_hidden_until_revealed() {
+        let mut j = Journal::default();
+        let (wraith, storm) = (Species::named("Wraith"), Species::named("Storm"));
+        let hidden = |j: &Journal, s| !j.bestiary().contains(&s) && !j.scenes().contains(&Some(s));
+        assert!(hidden(&j, wraith) && hidden(&j, storm));
+        assert!(!j.knows_secrets());
+        assert!(!crate::shop::egg_rows(&j).contains(&EggKind::Secret));
+        assert!(j.bestiary().contains(&Species::named("Dragon")), "only secrets hide");
+
+        // Unlocking shows it before it hatches; hatching shows one with no unlock.
+        j.unlocked.insert(wraith);
+        assert!(!hidden(&j, wraith) && hidden(&j, storm));
+        assert!(j.knows_secrets());
+        assert!(crate::shop::egg_rows(&j).contains(&EggKind::Secret));
+        j.species.insert(storm);
+        assert!(!hidden(&j, storm));
     }
 
     #[test]

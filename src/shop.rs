@@ -227,9 +227,19 @@ impl Ware {
     }
 }
 
-/// Species sold in the shop, in bestiary order.
-pub fn monsters() -> Vec<Species> {
-    Species::all().filter(|s| matches!(s.info().unlock, Some(Unlock::Bought { .. }))).collect()
+/// Species sold in the shop, in bestiary order. A secret one stays off the
+/// shelf until it's been revealed.
+pub fn monsters(j: &Journal) -> Vec<Species> {
+    Species::all()
+        .filter(|s| matches!(s.info().unlock, Some(Unlock::Bought { .. })))
+        .filter(|&s| j.reveals(s))
+        .collect()
+}
+
+/// The rows of the EGGS tab. The Secret Egg stays hidden until a secret
+/// monster has been revealed.
+pub fn egg_rows(j: &Journal) -> Vec<EggKind> {
+    EggKind::ROWS.into_iter().filter(|&k| k != EggKind::Secret || j.knows_secrets()).collect()
 }
 
 /// Species the player can put in a Kindred Egg, in bestiary order.
@@ -444,7 +454,7 @@ mod tests {
     #[test]
     fn the_strange_chest_unlocks_the_mimic() {
         let mimic = named("Mimic");
-        assert_eq!(monsters(), [mimic]);
+        assert_eq!(monsters(&Journal::default()), [mimic]);
         let chest = Ware::Monster(mimic);
         assert_eq!((chest.price(), chest.name()), (150, "Strange Chest".to_string()));
         let mut j = journal(&[], 149);

@@ -8,7 +8,7 @@ use crate::achievements;
 use crate::audio::Sfx;
 use crate::games::{Kind, HOLES};
 use crate::journal::Journal;
-use crate::pet::{Food, Pet, Phase, Reaction, Species};
+use crate::pet::{Food, Pet, Phase, Reaction};
 use crate::scenery;
 use crate::screens;
 use crate::shop::{self, Egg, EggKind, Prompt, Ware};
@@ -452,12 +452,12 @@ fn touch_pet(ui: &mut Ui, pet: &mut Pet) {
 /// scroll instead, so have none.
 pub fn page_items(ui: &Ui, journal: &Journal) -> usize {
     match ui.screen {
-        Screen::Bestiary => Species::count(),
-        Screen::Scenery => scenery::all().count(),
+        Screen::Bestiary => journal.bestiary().len(),
+        Screen::Scenery => journal.scenes().len(),
         Screen::Settings => screens::SETTING_ROWS,
         Screen::Shop if ui.shop.kindred => shop::kindred(journal).len(),
-        Screen::Shop if ui.shop.unlocks => shop::monsters().len(),
-        Screen::Shop => EggKind::ROWS.len(),
+        Screen::Shop if ui.shop.unlocks => shop::monsters(journal).len(),
+        Screen::Shop => shop::egg_rows(journal).len(),
         _ => 0,
     }
 }
@@ -469,7 +469,7 @@ fn max_scroll(ui: &Ui, journal: &Journal) -> Option<usize> {
         Screen::Shop if ui.shop.kindred => {
             Some(shop::kindred(journal).len().saturating_sub(screens::kindred_per_page(lay.h)))
         }
-        Screen::Bestiary => Some(Species::count().saturating_sub(screens::bestiary_per_page(lay.h))),
+        Screen::Bestiary => Some(journal.bestiary().len().saturating_sub(screens::bestiary_per_page(lay.h))),
         Screen::Graveyard => Some(journal.graves.len().saturating_sub(screens::graves_per_page(lay.h))),
         Screen::Achievements => {
             Some(achievements::Achievement::ALL.len().saturating_sub(screens::achievements_per_page(lay.h)))
@@ -652,7 +652,7 @@ fn choose_ware(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
             offer_egg(ui, journal, weather, EggKind::Kindred(s));
         }
     } else if ui.shop.unlocks {
-        let Some(&s) = shop::monsters().get(i) else { return };
+        let Some(&s) = shop::monsters(journal).get(i) else { return };
         let ware = Ware::Monster(s);
         if let Some(why) = shop::unavailable(journal, ware, weather) {
             refuse(ui, why);
@@ -664,7 +664,8 @@ fn choose_ware(ui: &mut Ui, pet: &mut Pet, journal: &mut Journal, i: usize) {
             purchase(ui, pet, journal, ware);
         }
     } else {
-        match EggKind::ROWS[i] {
+        let Some(&kind) = shop::egg_rows(journal).get(i) else { return };
+        match kind {
             EggKind::Kindred(_) if shop::kindred(journal).is_empty() => refuse(ui, "Hatch a monster first"),
             EggKind::Kindred(_) if journal.next_egg.is_some() => refuse(ui, "An egg is already waiting"),
             EggKind::Kindred(_) => {
@@ -777,7 +778,7 @@ fn follow(scroll: usize, row: usize, per_page: usize) -> usize {
 
 /// Move to the `i`th background, if it is unlocked.
 fn use_scene(ui: &mut Ui, journal: &mut Journal, i: usize) {
-    let Some(scene) = scenery::all().nth(i) else { return };
+    let Some(&scene) = journal.scenes().get(i) else { return };
     if journal.has_scene(scene) && journal.background != scene {
         journal.background = scene;
         journal.save();

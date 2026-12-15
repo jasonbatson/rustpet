@@ -60,8 +60,7 @@ each run as downloadable artifacts.
 ## The monsters
 
 Every egg hatches into one of ten monsters, picked at random from those
-you've [unlocked](#unlocking-monsters), or one of three
-[secret monsters](#secret-monsters). Each species has its own look, a pool of
+you've [unlocked](#unlocking-monsters). Each species has its own look, a pool of
 names, and a temperament that changes how fast its needs drop. A few have
 special rules of their own.
 
@@ -183,47 +182,6 @@ anything else.
 *Forms: Wild Dragon · Shadow Dragon (black with red eyes, bat wings) · Sky Dragon (pale blue, feathered wings) · reserved: Gold Dragon (golden, crowned)*
 *Mastery: Elder Wyrm (Strength) · Storm Drake (Speed) · Star Dragon (Magic)*
 *Names: Ember, Scorch, Azure, Talon, Vyrm, Cinder*
-
-### Secret monsters
-Three extra monsters are rarer prizes. Like the others, they show as `???`
-in the bestiary until you unlock them, but their unlock is special: the game
-says "Something stirs... a secret egg!", and the **next egg to hatch is
-certain to hold the new monster**. After that it joins the others and can
-hatch again at its usual odds. Their rarity shows as "Secret".
-
-| Monster         | Unlocked by                          | Temperament                         | Talent   |
-|-----------------|--------------------------------------|-------------------------------------|----------|
-| Wraith          | Burying 5 monsters                   | Lonely, and grows faster at night   | Magic    |
-| Golem           | Reaching 15 forms in the bestiary    | Never sick, but slow to heal        | Strength |
-| Storm Elemental | An egg hatching during a storm       | Loves rain and thunder, tires fast  | Speed    |
-
-The Storm Elemental needs no unlock, only the weather: the first egg that
-hatches during a storm is certain to be one. After that, an egg hatching in a
-storm has about a 1 in 6 chance once most monsters are unlocked (none in any
-other weather).
-
-#### Wraith
-A hooded ghost with glowing eyes and a wisp of a tail. Wraiths eat and dirty
-little, but get lonely (bored) **40% faster**, and like Myconids they **grow up
-twice as fast at night**. Favourite food: a candle.
-*Forms: Wraith · Shade (sickly green, flies) · Poltergeist (white sheet, top hat) · reserved: Wraith King (crown and staff)*
-*Mastery: Revenant (Strength, chained armour) · Phantom (Speed, trailing wisps) · Lantern Wraith (Magic)*
-*Names: Wisp, Hollow, Gloam, Murk, Shiver, Vesper*
-
-#### Golem
-A stone block with a glowing rune on its chest. Golems **never get sick** and
-tire slowly, but they heal at only 70% of the usual rate and get bored when
-left idle. Favourite food: ore.
-*Forms: Golem · Rubble Golem (crumbling, flies) · Clay Golem (terracotta, flower crown) · reserved: Ancient Golem (gold, cape and crown)*
-*Mastery: Siege Golem (Strength, molten core) · Clockwork Golem (Speed, brass and a wind-up key) · Crystal Golem (Magic)*
-*Names: Cobble, Flint, Basalt, Pebble, Tor, Slab*
-
-#### Storm Elemental
-A little thundercloud with a lightning-bolt tail. It **loves rain**, isn't
-scared of thunder, and tires a little faster. Favourite food: hail.
-*Forms: Storm Elemental · Smog (murky brown, flies) · Sunshower (pink, with a bow) · reserved: Tempest King (crowned)*
-*Mastery: Thunderhead (Strength, anvil cloud) · Cyclone (Speed, a twisting funnel) · Aurora (Magic, shimmering ribbons)*
-*Names: Zap, Gust, Nimbus, Bolt, Squall, Flash*
 
 ### Shiny monsters
 About **1 in 50** eggs hatches a *shiny*: the same monster in rare alternate
@@ -526,23 +484,20 @@ monsters you've unlocked so far (`???` for ones you haven't hatched yet):
 
 | Egg      | Price | What hatches                                                  |
 |----------|-------|---------------------------------------------------------------|
-| Plain    | free  | The usual odds, secret monsters included                     |
+| Plain    | free  | The usual odds                                                |
 | Speckled | 25    | Half as many Commons, twice as many Uncommons                 |
 | Glowing  | 60    | No Commons; Rare and rarer three times as likely              |
 | Ancient  | 150   | Only Rare and rarer, and Legendaries five times as likely     |
-| Kindred  | 30–120 | A monster you pick from those you've hatched, priced by rarity (no secrets or Legendaries) |
-| Secret   | 120   | A secret monster you've hatched before, in any weather. On sale once one has hatched |
+| Kindred  | 30–120 | A monster you pick from those you've hatched, priced by rarity (no Legendaries) |
 
-Paid eggs never hatch secret monsters, except the Secret Egg. After you choose
-an egg the shop asks whether to **gild** it: for 40 more, a gilded egg is
+After you choose an egg the shop asks whether to **gild** it: for 40 more, a gilded egg is
 shiny 1 in 8 instead of 1 in 50. (A gilded Plain egg costs just the 40.) An
 egg can't be bought if it has nothing it could hatch yet, such as an Ancient
 Egg before any rare monster is unlocked.
 
 A bought egg waits for the next egg to be laid, and only one can wait at a
 time. If the egg on screen hasn't been tapped yet, the bought egg takes its
-place straight away. When a secret monster has just unlocked, the next egg is
-still the plain one that hatches it, and the bought egg comes after.
+place straight away.
 
 **UNLOCKS** sells monsters that are unlocked by buying them: for now, the
 **Strange Chest** (150 coins), which lets out the Mimic. A mod can sell its own
@@ -562,19 +517,19 @@ Turn them off or on under **NOTIFICATIONS** in Settings.
 Small icons in the top-left corner of the play area open your monster
 journal. It's kept across every pet you raise.
 
-**Bestiary** (book icon, or **B**) lists every species (thirteen, plus any
+**Bestiary** (book icon, or **B**) lists every species (ten, plus any
 added by [mods](#adding-a-monster-without-recompiling)) with two tabs: **FORMS**
 shows their three adult forms (ADULT, BAD and PLAY), and **MASTERY** their
 three mastery forms (STR, SPD and MAG). Click a tab or press Left or Right to
 switch. Monsters you haven't hatched, and forms you haven't reached, show as
 dark silhouettes. Hover over one for a hint on how to unlock it ("raise it
 with care", "neglect it", "play with it a lot", "train its speed"), or, for
-a monster you haven't unlocked, what it takes ("bury 5 monsters"). A gold star marks species you've
-seen as a shiny, and the header counts your progress, e.g. `SPECIES 6/13
-FORMS 7/78`. The book icon flashes when you discover something new. The ten
-everyday species fit on one page on the smallest window; scroll down for the
-secret ones and any added by mods, with the mouse wheel or the arrows at the bottom right, or move the highlight with the
-arrow keys.
+a monster you haven't unlocked, what it takes ("cure 10 sicknesses"). A gold
+star marks species you've seen as a shiny, and the header counts your
+progress, e.g. `SPECIES 6/10 FORMS 7/60`. The book icon flashes when you
+discover something new. The ten species fit on one page on the smallest
+window; scroll down for any added by mods, with the mouse wheel or the arrows
+at the bottom right, or move the highlight with the arrow keys.
 
 **Graveyard** (gravestone icon, or **G**) remembers every pet that has died,
 newest first: its name and form, how long it lived, and what it died of (old
@@ -603,9 +558,6 @@ background, which stays unlocked for good:
 | Troll Bridge   | Troll       | Under a stone bridge, beside a flowing river        |
 | Treasure Vault | Mimic       | Heaps of gold, a chest, torches and a banner        |
 | Dragon's Peak  | Baby Dragon | A mountaintop above a sea of clouds at sunset       |
-| Haunted Ruin   | Wraith      | A moonlit abbey ruin, leaning graves, wisps and mist |
-| Stone Quarry   | Golem       | Terraced cliffs, cut blocks with a glowing rune, a crane |
-| Storm Cliff    | Storm Elemental | A stormy sea with lightning, a lighthouse sweeping its beam |
 
 Open the picker with the picture icon or **S**. It shows a live thumbnail of
 each background you've unlocked; locked ones show as `???`, with a hint about
@@ -681,9 +633,8 @@ plain adult with no `_common` look uses the base sprite) and a
 looks `<sprite>_strength`, `_speed` and `_magic`; a species without
 `masters` never masters. Then give it an entry in `mods/species.txt`. Its
 `scene` can reuse any built-in background. An `unlock` line (such as
-`graves 5`, `cured 10`, `mastery Kobold magic` or `weather storm`; the full
-list is at the top of `assets/species.txt`) makes it wait to be unlocked, and
-`flags secret` makes it a secret monster.
+`cured 10` or `mastery Kobold magic`; the full list is at the top of
+`assets/species.txt`) makes it wait to be unlocked.
 
 Mistakes don't stop the game. It prints a message to the terminal and skips
 the faulty file, or any species whose sprites are missing. If you remove a mod,

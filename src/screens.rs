@@ -108,12 +108,13 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32, focus: Opti
     let gold = hex("f2c94c");
 
     text(v, "BACKGROUNDS", 4.0, 3.0, white);
-    let unlocked = scenery::all().filter(|s| j.has_scene(*s)).count();
-    let count = format!("UNLOCKED {}/{}", unlocked, scenery::all().count());
+    let scenes = j.scenes();
+    let unlocked = scenes.iter().filter(|s| j.has_scene(**s)).count();
+    let count = format!("UNLOCKED {}/{}", unlocked, scenes.len());
     text(v, &count, VW - 4.0 - text_width(&count), 3.0, dim);
 
     let mut hover: Option<String> = None;
-    for (i, scene) in scenery::all().enumerate() {
+    for (i, &scene) in scenes.iter().enumerate() {
         let r = scene_rect(i);
         let open = j.has_scene(scene);
         let chosen = j.scene() == scene;
@@ -140,7 +141,7 @@ pub fn draw_scenes(v: &View, j: &Journal, mouse: (f32, f32), t: f32, focus: Opti
             });
         }
     }
-    let back = focus == Some(scenery::all().count());
+    let back = focus == Some(scenes.len());
     footer(v, hover.as_deref().unwrap_or("S: close   pick a scene"), mouse, back, false);
 }
 
@@ -185,14 +186,16 @@ pub fn draw_bestiary(
     let gold = hex("f2c94c");
 
     text(v, "BESTIARY", 4.0, 3.0, white);
-    let masters = Species::all().filter(|s| s.info().masters.is_some()).count();
+    // Secret monsters not revealed yet aren't listed, or counted.
+    let list = j.bestiary();
+    let masters = list.iter().filter(|s| s.info().masters.is_some()).count();
     let seen = j.forms_seen();
     let counts = format!(
         "SPECIES {}/{}  FORMS {}/{}",
         j.species.len(),
-        Species::count(),
+        list.len(),
         seen,
-        (Species::count() + masters) * Form::ALL.len()
+        (list.len() + masters) * Form::ALL.len()
     );
     text(v, &counts, VW - 4.0 - text_width(&counts), 3.0, dim);
 
@@ -214,7 +217,7 @@ pub fn draw_bestiary(
 
     let mut hover: Option<String> = None;
     let per_page = bestiary_per_page(v.h);
-    for (i, s) in Species::all().enumerate().skip(scroll).take(per_page) {
+    for (i, &s) in list.iter().enumerate().skip(scroll).take(per_page) {
         let info = s.info();
         let y = 24.0 + (i - scroll) as f32 * 16.0;
         let known = j.species.contains(&s);
@@ -270,8 +273,8 @@ pub fn draw_bestiary(
         }
     }
 
-    let back = focus == Some(Species::count());
-    let arrows = Species::count() > per_page;
+    let back = focus == Some(list.len());
+    let arrows = list.len() > per_page;
     footer(v, hover.as_deref().unwrap_or("B: close  G: graves  </>: tab"), mouse, back, arrows);
 }
 
@@ -519,10 +522,14 @@ fn price(v: &View, art: &Art, n: u32, coins: u32, right: f32, y: f32) {
 }
 
 /// The hatch chances for the shop to show, as many as fit in `width`:
-/// "GOBLIN 38% SLIME 38% ...". Species never hatched show as "???".
+/// "GOBLIN 38% SLIME 38% ...". Species never hatched show as "???", and
+/// secret monsters not revealed yet are left out.
 fn odds_line(j: &Journal, weather: Weather, kind: EggKind, width: f32) -> String {
     let mut line = String::new();
-    let odds = shop::odds(&j.nest(), weather, kind);
+    let odds: Vec<_> = shop::odds(&j.nest(), weather, kind).into_iter().filter(|(s, _)| j.reveals(*s)).collect();
+    if odds.is_empty() {
+        return "???".into();
+    }
     for (i, (s, pct)) in odds.iter().enumerate() {
         let name = if j.species.contains(s) { s.info().name.as_str() } else { "???" };
         let part = format!("{}{} {pct}%", if line.is_empty() { "" } else { " " }, name);
@@ -599,9 +606,9 @@ pub fn draw_shop(v: &View, art: &Art, j: &Journal, shop: &ShopView, mouse: (f32,
             text(v, &s, VW - 4.0 - text_width(&s), 17.0, gold);
         }
         let rows: Vec<Ware> = if st.unlocks {
-            shop::monsters().into_iter().map(Ware::Monster).collect()
+            shop::monsters(j).into_iter().map(Ware::Monster).collect()
         } else {
-            EggKind::ROWS.into_iter().map(|kind| Ware::Egg(shop::Egg { kind, gilded: false })).collect()
+            shop::egg_rows(j).into_iter().map(|kind| Ware::Egg(shop::Egg { kind, gilded: false })).collect()
         };
         count = rows.len();
         for (i, ware) in rows.into_iter().enumerate() {
